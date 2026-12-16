@@ -91,8 +91,7 @@ export function TopographicBackground() {
     }, { threshold: [0, .001] });
     const resizeObserver = new ResizeObserver(resize);
     observer.observe(section); resizeObserver.observe(section); resize();
-    // Native bubbling listeners see events over the portrait too. They neither
-    // capture input nor cancel the existing Wolverine pointer handlers.
+    // Let pointer movement over the portrait reach the shared terrain surface.
     section.addEventListener("pointermove", move, { passive: true });
     section.addEventListener("pointerleave", leave, { passive: true });
     section.addEventListener("pointercancel", leave, { passive: true });

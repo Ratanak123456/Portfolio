@@ -1,0 +1,311 @@
+.honeycomb-grid {
+  color-scheme: light dark;
+  --hex-width: 88px;
+  --hex-height: 101.614px;
+  --hex-tooltip-width: min(226px, 75vw);
+  --hex-shape: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  --tile-lift: clamp(8px, 1vw, 11px);
+  --tile-ink: var(--hero-ink);
+  --tile-surface: #f3f4f5;
+  --tile-sheen: rgb(255 255 255 / .83);
+  --tile-rim: rgb(38 49 60 / .28);
+  --tile-bevel: rgb(255 255 255 / .95);
+  --tile-wall: #b6bec6;
+  --tile-shadow: rgb(31 36 41 / .13);
+  --tile-shadow-raised: rgb(31 36 41 / .29);
+  --tile-logo-idle: grayscale(1) brightness(.72);
+  --tile-logo-active: none;
+  --tile-motion: 310ms cubic-bezier(.22, .75, .25, 1);
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 1120px;
+  margin: clamp(28px, 4vw, 52px) auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.honeycomb-grid[data-measured] {
+  display: block;
+}
+
+.honeycomb-cell {
+  position: relative;
+  width: min(100%, var(--hex-width));
+  height: var(--hex-height);
+  pointer-events: none;
+}
+
+.honeycomb-grid[data-measured] > .honeycomb-cell {
+  position: absolute;
+}
+
+.honeycomb-cell:focus-within {
+  z-index: 1;
+}
+
+.honeycomb-cell[data-active] {
+  z-index: 2;
+}
+
+.honeycomb-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  color: var(--tile-ink);
+  background: transparent;
+  border: 0;
+  scroll-margin-block: 130px;
+}
+
+/* The input region stays on the lattice while the painted tile rises. */
+.honeycomb-hit,
+.honeycomb-assembly,
+.honeycomb-shadow,
+.honeycomb-shadow::before,
+.honeycomb-tile,
+.honeycomb-face,
+.honeycomb-tile::before {
+  position: absolute;
+  inset: 0;
+}
+
+.honeycomb-hit {
+  clip-path: var(--hex-shape);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.honeycomb-shadow {
+  filter: blur(3px);
+  transform: translate3d(0, 4px, 0);
+  transition: opacity var(--tile-motion);
+}
+
+.honeycomb-shadow::before {
+  content: "";
+  clip-path: var(--hex-shape);
+  background: var(--tile-shadow);
+}
+
+.honeycomb-shadow--raised {
+  opacity: 0;
+  filter: blur(7px);
+  transform: translate3d(0, 6px, 0) scale(1.04);
+}
+
+.honeycomb-shadow--raised::before {
+  background: color-mix(in srgb, var(--tile-shadow-raised), var(--tile-accent) 14%);
+}
+
+.honeycomb-tile {
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform var(--tile-motion);
+}
+
+.honeycomb-tile::before {
+  content: "";
+  clip-path: var(--hex-shape);
+  background: linear-gradient(125deg, var(--tile-wall), color-mix(in srgb, var(--tile-wall) 75%, var(--tile-ink)));
+  transform: translateY(3px);
+}
+
+.honeycomb-face {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(155deg, var(--tile-sheen), transparent 70%) var(--tile-surface);
+  clip-path: var(--hex-shape);
+  transition: background-color var(--tile-motion);
+}
+
+.honeycomb-outline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+
+.honeycomb-outline polygon {
+  stroke: var(--tile-rim);
+  stroke-width: 1;
+  transition: stroke var(--tile-motion), stroke-width var(--tile-motion);
+}
+
+.honeycomb-outline path {
+  stroke: var(--tile-bevel);
+}
+
+.honeycomb-content {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  width: calc(100% - 8px);
+}
+
+.honeycomb-logo {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  transition: transform var(--tile-motion);
+}
+
+.honeycomb-logo img {
+  object-fit: contain;
+  transition: opacity var(--tile-motion);
+}
+
+.honeycomb-logo-neutral {
+  filter: var(--tile-logo-idle);
+}
+
+.honeycomb-logo-color {
+  opacity: 0;
+  filter: var(--tile-logo-active);
+}
+
+.honeycomb-name {
+  min-width: 0;
+  min-height: 2.36em;
+  font-size: .6875rem;
+  font-weight: 500;
+  line-height: 1.18;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.honeycomb-cell[data-active] .honeycomb-tile {
+  transform: translate3d(0, calc(-1 * var(--tile-lift)), 0) scale(1.03);
+}
+
+.honeycomb-cell[data-active] .honeycomb-shadow:not(.honeycomb-shadow--raised) {
+  opacity: 0;
+}
+
+.honeycomb-cell[data-active] .honeycomb-shadow--raised {
+  opacity: 1;
+}
+
+.honeycomb-cell[data-active] .honeycomb-face {
+  background-color: color-mix(in srgb, var(--tile-surface), white 14%);
+}
+
+.honeycomb-cell[data-active] .honeycomb-outline polygon {
+  stroke: var(--tile-accent);
+  stroke-width: 1.55;
+}
+
+.honeycomb-cell[data-active] .honeycomb-logo {
+  transform: scale(1.055);
+}
+
+.honeycomb-cell[data-active] .honeycomb-logo-neutral {
+  opacity: 0;
+}
+
+.honeycomb-cell[data-active] .honeycomb-logo-color {
+  opacity: 1;
+}
+
+.honeycomb-button:focus-visible {
+  outline: none;
+}
+
+.honeycomb-button:focus-visible .honeycomb-outline polygon {
+  stroke: color-mix(in srgb, var(--tile-accent) 74%, var(--tile-ink));
+  stroke-width: 2;
+}
+
+.honeycomb-tooltip {
+  position: absolute;
+  bottom: calc(100% + var(--tile-lift) + 5px);
+  left: calc(50% + var(--hex-tooltip-offset, 0px));
+  translate: -50% 0;
+  width: var(--hex-tooltip-width);
+  padding: 10px 12px;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid color-mix(in srgb, var(--foreground) 32%, transparent);
+  border-top-color: var(--tile-accent);
+  pointer-events: auto;
+}
+
+/* Crossing the grid should not briefly expose a tooltip over the next hit area. */
+.honeycomb-cell[data-hover-only] .honeycomb-tooltip:not([hidden]) {
+  animation: honeycomb-tooltip-in 140ms ease 360ms both;
+}
+
+@keyframes honeycomb-tooltip-in {
+  from { opacity: 0; visibility: hidden; }
+  to { opacity: 1; visibility: visible; }
+}
+
+.honeycomb-tooltip::after {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: calc(var(--tile-lift) + 7px);
+  content: "";
+}
+
+.honeycomb-tooltip strong,
+.honeycomb-tooltip span {
+  display: block;
+  line-height: 1.3;
+}
+
+.honeycomb-tooltip strong { font-size: .8125rem; }
+.honeycomb-tooltip span { margin-top: 3px; font-size: .625rem; }
+.honeycomb-tooltip p { margin-top: 6px; font-size: .6875rem; line-height: 1.5; }
+
+@media (prefers-color-scheme: dark) {
+  .honeycomb-grid {
+    --tile-ink: var(--color-workspace-white);
+    --tile-surface: var(--color-workspace-slate);
+    --tile-sheen: rgb(255 255 255 / .09);
+    --tile-rim: color-mix(in srgb, var(--color-workspace-gray) 38%, var(--color-workspace-slate));
+    --tile-bevel: rgb(255 255 255 / .22);
+    --tile-wall: var(--color-workspace-graphite);
+    --tile-shadow: rgb(20 23 26 / .23);
+    --tile-shadow-raised: rgb(20 23 26 / .35);
+    --tile-logo-idle: grayscale(1) invert(1) contrast(.5) brightness(1.48);
+    --tile-logo-active: drop-shadow(0 0 1px rgb(255 255 255 / .44));
+  }
+
+  .honeycomb-logo[data-invert-in-dark] {
+    --tile-logo-active: invert(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .honeycomb-grid {
+    --tile-lift: 0px;
+    --tile-motion: 0ms;
+  }
+
+  .honeycomb-cell[data-hover-only] .honeycomb-tooltip:not([hidden]) {
+    animation-duration: 0ms;
+  }
+
+  .honeycomb-cell[data-active] .honeycomb-tile,
+  .honeycomb-cell[data-active] .honeycomb-logo {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .honeycomb-outline polygon {
+    stroke: ButtonText;
+  }
+
+  .honeycomb-cell[data-active] .honeycomb-outline polygon,
+  .honeycomb-button:focus-visible .honeycomb-outline polygon {
+    stroke: Highlight;
+  }
+}

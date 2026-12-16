@@ -26,12 +26,7 @@ export function ScrollEntrances() {
       }
       observer.unobserve(element);
       if (immediate || reduced.matches || !element.animate) { settle(element); return; }
-      // Derive Skills' stagger from actual row positions, including 2- and
-      // 1-column layouts, instead of imposing desktop delays on mobile rows.
-      const row = element.hasAttribute("data-entry-stagger")
-        ? elements.filter(peer => peer.parentElement === element.parentElement && peer.hasAttribute("data-entry-stagger") && Math.abs(peer.getBoundingClientRect().top - element.getBoundingClientRect().top) < 2)
-        : [];
-      const delay = row.length ? Math.max(0, row.indexOf(element)) * 60 : Number(element.dataset.entryDelay || 0);
+      const delay = Number(element.dataset.entryDelay || 0);
       element.dataset.entryState = "revealed";
       const animation = element.animate([
         { opacity: 0, transform: "translateY(16px)" },
