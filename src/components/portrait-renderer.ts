@@ -12,15 +12,15 @@ export type PortraitRenderer = {
 };
 
 const vertexShader = /* glsl */ `
-  attribute vec3 grain;
+  attribute vec4 grain;
   uniform float pointScale;
   uniform float spread;
   varying vec4 particle;
 
   void main() {
     float diameter = grain.x * pointScale * spread;
-    gl_PointSize = ceil(diameter + 1.2);
-    particle = vec4(grain.yz, diameter, gl_PointSize);
+    gl_PointSize = ceil(diameter + 1.0);
+    particle = vec4(grain.yz, diameter, grain.w);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -31,17 +31,21 @@ const fragmentShader = /* glsl */ `
 
   void main() {
     float seed = particle.y;
-    vec2 p = (gl_PointCoord - 0.5) * particle.w;
+    vec2 p = (gl_PointCoord - 0.5) * ceil(particle.z + 1.0);
     float angle = seed * 6.283185;
     vec2 grain = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * p;
-    grain.y *= mix(1.1, 1.5, seed);
-    float edge = length(grain) - particle.z * .5 + sin(grain.x * 5.0 + seed * 19.0) * .09;
-    float opacity = (1.0 - smoothstep(-.42, .5, edge)) * mix(.76, 1.0, seed);
+    grain.y *= mix(1.02, 1.24, seed);
+    float edge = length(grain) - particle.z * .5 + sin(grain.x * 5.0 + seed * 19.0) * .065;
+    float opacity = (1.0 - smoothstep(-.30, .45, edge)) * particle.w;
     if (opacity < .015) discard;
     float gray = mix(particle.x, .38 + particle.x * .62, darkPaper);
     gl_FragColor = vec4(vec3(gray), opacity);
   }
 `;
+
+function grainScale(available: number, count: number) {
+  return Math.min(1.19, Math.pow(available / count, .22));
+}
 
 export function createWebGLPortrait(canvas: HTMLCanvasElement, particles: PortraitParticles): PortraitRenderer | null {
   const context = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, powerPreference: "low-power" });
@@ -56,7 +60,7 @@ export function createWebGLPortrait(canvas: HTMLCanvasElement, particles: Portra
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(particles.position, 3).setUsage(DynamicDrawUsage);
   geometry.setAttribute("position", position);
-  geometry.setAttribute("grain", new BufferAttribute(particles.grain, 3));
+  geometry.setAttribute("grain", new BufferAttribute(particles.grain, 4));
   const uniforms = { pointScale: { value: 1 }, spread: { value: 1 }, darkPaper: { value: 0 } };
   const material = new ShaderMaterial({
     uniforms, vertexShader, fragmentShader, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
@@ -77,7 +81,7 @@ export function createWebGLPortrait(canvas: HTMLCanvasElement, particles: Portra
       position.clearUpdateRanges();
       position.addUpdateRange(0, count * 3);
       position.needsUpdate = true;
-      uniforms.spread.value = Math.min(1.3, Math.pow(particles.count / count, .27));
+      uniforms.spread.value = grainScale(particles.count, count);
       uniforms.darkPaper.value = darkPaper ? 1 : 0;
       renderer.render(scene, camera);
     },
@@ -108,16 +112,16 @@ export function createCanvasPortrait(canvas: HTMLCanvasElement, particles: Portr
       const { position, grain } = particles;
       const scaleX = width / portraitWidth;
       const scaleY = height / portraitHeight;
-      const scale = Math.min(1.4, Math.pow(particles.count / count, .27)) * scaleX * .5;
+      const scale = grainScale(particles.count, count) * scaleX * .5;
       data.fill(0);
 
       // Rasterize the few subpixels each grain covers into one reusable buffer.
-      for (let i = 0; i < count * 3; i += 3) {
-        const x = position[i] * scaleX - .5;
-        const y = position[i + 1] * scaleY - .5;
-        const extent = grain[i] * scale + .5;
-        const tone = grain[i + 1];
-        const opacity = .76 + .24 * grain[i + 2];
+      for (let i = 0; i < count; i++) {
+        const x = position[i * 3] * scaleX - .5;
+        const y = position[i * 3 + 1] * scaleY - .5;
+        const extent = grain[i * 4] * scale + .45;
+        const tone = grain[i * 4 + 1];
+        const opacity = grain[i * 4 + 3];
         const gray = (darkPaper ? .38 + tone * .62 : tone) * 255;
         const left = Math.max(0, Math.ceil(x - extent));
         const right = Math.min(width - 1, Math.floor(x + extent));
@@ -130,7 +134,8 @@ export function createCanvasPortrait(canvas: HTMLCanvasElement, particles: Portr
             const dx = col - x;
             const edge = extent - Math.sqrt(dx * dx + dy * dy);
             if (edge <= .01) continue;
-            const coverage = Math.min(1, edge) * opacity;
+            const smooth = Math.min(1, edge / .75);
+            const coverage = smooth * smooth * (3 - 2 * smooth) * opacity;
             const pixel = (row * width + col) * 4;
             const below = data[pixel + 3] * (1 - coverage);
             const above = coverage * 255;

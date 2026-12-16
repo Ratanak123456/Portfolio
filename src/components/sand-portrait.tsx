@@ -25,7 +25,7 @@ export function SandPortrait() {
     const theme = matchMedia("(prefers-color-scheme: dark)");
     const coarsePointer = matchMedia("(pointer: coarse)").matches;
     const cores = navigator.hardwareConcurrency || 4;
-    const budget = coarsePointer ? (cores <= 4 ? 34000 : 46000) : (cores <= 4 ? 56000 : 92000);
+    const budget = coarsePointer ? (cores <= 4 ? 46000 : 60000) : (cores <= 4 ? 73000 : 100000);
     const pointer: PortraitPointer = { x: 0, y: 0, strength: 0 };
     let pointerId: number | null = null;
     let renderer: PortraitRenderer | null = null;
@@ -68,10 +68,10 @@ export function SandPortrait() {
         assembleParticles(particles, elapsed, count);
         if (elapsed > .22 && elapsed < 1.8) {
           slowFrames = delta > .029 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
-          const minimum = renderer.kind === "canvas" ? 15000 : coarsePointer ? 24000 : 32000;
+          const minimum = renderer.kind === "canvas" ? 26000 : coarsePointer ? 34000 : 48000;
           if (slowFrames >= 9 && count > minimum) {
-            count = Math.max(minimum, Math.round(count * .78));
-            maxDpr = Math.max(1, maxDpr * .83);
+            count = Math.max(minimum, Math.round(count * .85));
+            maxDpr = Math.max(1, maxDpr * .87);
             slowFrames = 0;
             resize();
           }
@@ -106,7 +106,7 @@ export function SandPortrait() {
       renderer?.dispose();
       renderer = createFallback(fallback, particles);
       if (!renderer) return;
-      count = Math.min(count, coarsePointer ? 24000 : 34000);
+      count = Math.min(count, coarsePointer ? 35000 : 47000);
       maxDpr = Math.min(maxDpr, 1.4);
       width = 0;
       webgl.hidden = true;
