@@ -218,66 +218,92 @@ export function RackScene({ state, dispatch, dark, reduced, pointerEnabled, view
     const closePosition = new Vector3(3.45, -.25, 4.4);
     const closeTarget = new Vector3(0, -.38, .1);
     const center = new Vector3();
+    const context = gl.getContext();
+    const rendererInfo = context.getExtension("WEBGL_debug_renderer_info");
+    const software = !!rendererInfo && /swiftshader|llvmpipe|software/i.test(String(context.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL)));
     let prepared = false, controlsEnabled = true;
     let shot: RackIntroShot = { push: 0, pullback: 0 };
-    // Fractions preserve the shot's alignment with the illustrated opening
-    // if the viewport changes during the sequence.
+    const doorway = document.querySelector<HTMLElement>("[data-gate-doorway]");
     let opening = { left: 0, top: 0, width: 1, height: 1 };
-    const readOpening = () => {
-      const rect = document.querySelector<HTMLElement>("[data-gate-doorway]")?.getBoundingClientRect();
-      if (rect) opening = { left: rect.left / window.innerWidth, top: rect.top / window.innerHeight, width: rect.width / window.innerWidth, height: rect.height / window.innerHeight };
-    };
-    let originalStyle: string | null = null;
-    const fitBuffer = (width: number, height: number, top: number, left: number) => {
+    let viewport = { width: 1, height: 1 };
+    let destination = stage.getBoundingClientRect();
+    let shotDpr = gl.getPixelRatio();
+    let originalClip = "";
+    const backdrop = area.querySelector<HTMLElement>(".rack-backdrop");
+    let originalBackdropTransform = "";
+    const hero = home.querySelector<HTMLElement>("main > :first-child");
+    const interfaceNodes = [...home.querySelectorAll<HTMLElement>(":scope > header, .hero-intro, .rack-render-area > :not(:has(canvas), .rack-backdrop)")];
+    let interfaceOpacity: number | undefined;
+    const fitBuffer = (width: number, height: number, top = 0, left = 0) => {
       const current = get().size;
       if (current.width !== width || current.height !== height || current.top !== top || current.left !== left) {
-        // R3F owns renderer size and DPR. Update its size in the same frame as
-        // the real render area, rather than magnifying a smaller drawing buffer.
         setSize(width, height, top, left);
       }
     };
+    const measure = () => {
+      const bounds = area.getBoundingClientRect();
+      viewport = { width: bounds.width, height: bounds.height };
+      const normalDpr = get().viewport.dpr;
+      // Keep the moving shot affordable on software WebGL and restore the normal
+      // native-density rack at handoff. Hardware uses its existing pixel ratio.
+      shotDpr = software ? Math.min(normalDpr, Math.sqrt(500_000 / (bounds.width * bounds.height))) : normalDpr;
+      destination = stage.getBoundingClientRect();
+      if (doorway) {
+        // Offset metrics keep the original aperture even while the architecture is scaled.
+        opening = { left: doorway.offsetLeft, top: doorway.offsetTop, width: doorway.offsetWidth, height: doorway.offsetHeight };
+      }
+      fitBuffer(viewport.width, viewport.height, bounds.top, bounds.left);
+    };
     const sync = () => {
-      const rect = stage.getBoundingClientRect();
       const { push, pullback } = shot;
-      const framedWidth = opening.width * window.innerWidth, framedHeight = opening.height * window.innerHeight;
-      const cinematicWidth = framedWidth + (window.innerWidth - framedWidth) * push;
-      const cinematicHeight = framedHeight + (window.innerHeight - framedHeight) * push;
-      const cinematicLeft = opening.left * window.innerWidth * (1 - push);
-      const cinematicTop = opening.top * window.innerHeight * (1 - push);
-      const width = cinematicWidth + (rect.width - cinematicWidth) * pullback;
-      const height = cinematicHeight + (rect.height - cinematicHeight) * pullback;
-      const left = cinematicLeft + (rect.left - cinematicLeft) * pullback;
-      const top = cinematicTop + (rect.top - cinematicTop) * pullback;
-      area.style.left = `${left}px`;
-      area.style.top = `${top}px`;
-      area.style.width = `${width}px`;
-      area.style.height = `${height}px`;
-      // Use the browser's actual subpixel layout, matching Canvas's observer.
-      // Feeding unrounded interpolation values would needlessly resize/clear
-      // the buffer again when that observer reports the same frame's bounds.
-      const rendered = area.getBoundingClientRect();
-      fitBuffer(rendered.width, rendered.height, rendered.top, rendered.left);
-      home.style.setProperty("--rack-intro-ui", String(Math.max(0, (pullback - .12) / .88)));
-      camera.aspect = rendered.width / rendered.height;
+      const mix = MathUtils.lerp;
+      const width = mix(mix(opening.width, viewport.width, push), destination.width, pullback);
+      const height = mix(mix(opening.height, viewport.height, push), destination.height, pullback);
+      const left = mix(opening.left * (1 - push), destination.left, pullback);
+      const top = mix(opening.top * (1 - push), destination.top, pullback);
+      const bottom = viewport.height - top - height;
+      const right = viewport.width - left - width;
+      // A scissored viewport changes the shot without reallocating the WebGL drawing buffer.
+      if (gl.getPixelRatio() !== shotDpr) gl.setPixelRatio(shotDpr);
+      gl.setViewport(left, bottom, width, height);
+      gl.setScissor(left, bottom, width, height);
+      gl.setScissorTest(true);
+      area.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+      if (backdrop) backdrop.style.transform = `translate(${left}px, ${top}px) scale(${width / viewport.width}, ${height / viewport.height})`;
+      const opacity = Math.max(0, (pullback - .1) / .9);
+      if (opacity !== interfaceOpacity) {
+        interfaceOpacity = opacity;
+        const background = `color-mix(in srgb, #000, var(--hero-background) ${opacity * 100}%)`;
+        area.style.backgroundColor = background;
+        if (hero) hero.style.backgroundColor = background;
+        for (const node of interfaceNodes) node.style.opacity = String(opacity);
+      }
+      camera.aspect = width / height;
       const cinematicFov = 34 + 4 * push;
-      camera.fov = cinematicFov + (rackFieldOfView(rect.width / rect.height, "default", window.innerWidth) - cinematicFov) * pullback;
+      camera.fov = mix(cinematicFov, rackFieldOfView(destination.width / destination.height, "default", viewport.width), pullback);
       camera.position.lerpVectors(framedPosition, closePosition, push).lerp(normalPosition, pullback);
       center.lerpVectors(framedTarget, closeTarget, push).lerp(normalTarget, pullback);
       camera.lookAt(center);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      if (controlsRef.current) controlsRef.current.enabled = false;
     };
     const reset = () => {
       if (!prepared) return;
       prepared = false;
       introFrame.current = null;
-      if (originalStyle === null) area.removeAttribute("style");
-      else area.setAttribute("style", originalStyle);
+      area.style.clipPath = originalClip;
+      if (backdrop) backdrop.style.transform = originalBackdropTransform;
+      gl.setScissorTest(false);
       home.removeAttribute("data-rack-intro");
-      home.style.removeProperty("--rack-intro-ui");
+      interfaceOpacity = undefined;
+      area.style.removeProperty("background-color");
+      hero?.style.removeProperty("background-color");
+      for (const node of interfaceNodes) node.style.removeProperty("opacity");
       const rect = stage.getBoundingClientRect();
       fitBuffer(rect.width, rect.height, rect.top, rect.left);
+      if (gl.getPixelRatio() !== get().viewport.dpr) gl.setPixelRatio(get().viewport.dpr);
+      gl.setViewport(0, 0, rect.width, rect.height);
+      gl.setScissor(0, 0, rect.width, rect.height);
       camera.position.copy(normalPosition);
       camera.aspect = rect.width / rect.height;
       camera.fov = rackFieldOfView(camera.aspect, "default", window.innerWidth);
@@ -293,18 +319,18 @@ export function RackScene({ state, dispatch, dark, reduced, pointerEnabled, view
       advance(performance.now(), false);
     };
     const paint = (next: RackIntroShot) => {
+      if (prepared && shot.push === next.push && shot.pullback === next.pullback) return;
+      shot = next;
       if (!prepared) {
-        readOpening();
-        originalStyle = area.getAttribute("style");
+        originalClip = area.style.clipPath;
+        originalBackdropTransform = backdrop?.style.transform ?? "";
         controlsEnabled = controlsRef.current?.enabled ?? true;
+        if (controlsRef.current) controlsRef.current.enabled = false;
         prepared = true;
         home.setAttribute("data-rack-intro", "");
-        // ResizeObserver/Canvas configuration can arrive between animation
-        // samples. Reconcile with the live area immediately before every draw.
         introFrame.current = sync;
+        measure();
       }
-      shot = { push: Math.max(0, Math.min(1, next.push)), pullback: Math.max(0, Math.min(1, next.pullback)) };
-      sync();
       advance(performance.now(), false);
     };
     const driver = { paint, reset };
@@ -312,10 +338,9 @@ export function RackScene({ state, dispatch, dark, reduced, pointerEnabled, view
     if (intro.active) paint({ push: 0, pullback: 0 });
     intro.onReady?.();
     const resize = () => {
-      if (prepared) {
-        if (shot.push === 0 && shot.pullback === 0) readOpening();
-        sync(); advance(performance.now(), false);
-      }
+      if (!prepared) return;
+      measure();
+      advance(performance.now(), false);
     };
     window.addEventListener("resize", resize);
     return () => {
@@ -365,7 +390,7 @@ export function RackScene({ state, dispatch, dark, reduced, pointerEnabled, view
   }, [state.drag]);
 
   useFrame((_, delta) => {
-    introFrame.current?.();
+    if (introFrame.current) { introFrame.current(); return; }
     let moving = false;
     if (zooming) {
       const center = controlsRef.current?.target.clone() ?? new Vector3(...RACK_TARGET);

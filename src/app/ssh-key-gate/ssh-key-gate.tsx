@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as ReactPointerEvent } from "react";
+import { gsap } from "gsap";
 import "./ssh-key-gate.css";
 import { ConnectionDrawing, DoorLeafDrawing, FloorDrawing, FrameDrawing, KeyShadowDrawing, LockBodyDrawing, StrikeDrawing, WallMarks } from "./entrance-artwork";
 import { prepareGateDrawing } from "./gate-drawing";
@@ -8,6 +9,8 @@ import { prepareGateDrawing } from "./gate-drawing";
 import { RackIntroContext, RackIntroBridge, RACK_INTRO_TIMING, easeRackIntro } from "@/components/rack/rack-intro";
 
 // Retain the previous intro's session marker so completed visits stay completed.
+const doorEase = gsap.parseEase("power2.inOut");
+const cameraEase = gsap.parseEase("power3.inOut");
 const SESSION_KEY = "portfolio:firewall-gate:v1";
 // Run before the gate markup is painted, so a fresh dark-theme visit starts on white.
 const INTRO_BOOTSTRAP = `(() => {
@@ -75,11 +78,15 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
   const doorClip = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null), leftPanel = useRef<HTMLDivElement>(null), rightPanel = useRef<HTMLDivElement>(null);
   const unlockButton = useRef<HTMLButtonElement>(null), keyArt = useRef<HTMLSpanElement>(null), keyTip = useRef<HTMLSpanElement>(null);
-  const floor = useRef<HTMLDivElement>(null), frame = useRef<HTMLDivElement>(null), keyCarrier = useRef<HTMLDivElement>(null), keyShadow = useRef<HTMLSpanElement>(null);
+  const architecture = useRef<HTMLDivElement>(null), keyCarrier = useRef<HTMLDivElement>(null), keyShadow = useRef<HTMLSpanElement>(null);
   const keyButton = useRef<HTMLButtonElement>(null), skip = useRef<HTMLButtonElement>(null), keyhole = useRef<HTMLSpanElement>(null), latch = useRef<HTMLSpanElement>(null);
   const keyPose = useRef({ x: 0, y: 0, angle: 0, lift: 0 });
   const drag = useRef<Drag | null>(null);
-  const animation = useRef(0);
+  const timeline = useRef<gsap.core.Timeline | null>(null);
+  const interaction = useRef<gsap.core.Tween | null>(null);
+  const focusFrame = useRef(0);
+  const keyStart = useRef({ x: 0, y: 0 });
+  const cameraTravel = useRef({ zoom: 1, rise: 0 });
   const drawingCleanup = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false), complete = useRef(false), restore = useRef<(() => void) | null>(null);
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -90,7 +97,6 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
     if (keyArt.current) keyArt.current.style.transform = `rotateX(${64 * (1 - lift)}deg) rotate(${-62 * (1 - lift)}deg)`;
     if (keyShadow.current) {
       keyShadow.current.style.opacity = String(.23 - .2 * lift);
-      keyShadow.current.style.filter = `blur(${1.5 + 8 * lift}px)`;
       keyShadow.current.style.scale = String(1 + .5 * lift);
     }
   };
@@ -105,14 +111,21 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
       y: keyPose.current.y + target.top + target.height / 2 + 80 - box.top,
     };
   };
-  const paintDoors = (progress: number) => {
-    // Equal and opposite translation always exposes the center seam first.
-    // The extra hardware allowance takes both lock halves fully offscreen.
-    const distance = ((doorClip.current?.clientWidth ?? window.innerWidth) / 2 + 100) * progress;
-    if (leftPanel.current) leftPanel.current.style.transform = `translateX(${-distance}px)`;
-    if (rightPanel.current) rightPanel.current.style.transform = `translateX(${distance}px)`;
-    if (keyCarrier.current) keyCarrier.current.style.transform = `translateX(${-distance}px)`;
-    dialog.current?.setAttribute("data-open-progress", String(progress));
+  const measureKeyStart = () => {
+    const scene = dialog.current, button = keyButton.current;
+    if (!scene || !button) return;
+    keyStart.current = {
+      x: (scene.clientWidth - button.offsetWidth) / 2 - button.offsetLeft,
+      y: (scene.clientHeight - button.offsetHeight) / 2 - button.offsetTop,
+    };
+  };
+  const measureCameraTravel = () => {
+    const scene = dialog.current, doorway = doorClip.current?.parentElement;
+    if (!scene || !doorway) return;
+    cameraTravel.current = {
+      zoom: Math.max(scene.clientWidth / doorway.offsetWidth, scene.clientHeight / doorway.offsetHeight) * 1.02,
+      rise: (scene.clientHeight - doorway.offsetHeight) / 2 - doorway.offsetTop,
+    };
   };
   const release = () => {
     const pointer = drag.current?.pointer;
@@ -123,14 +136,19 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
   const cancel = () => {
     drawingCleanup.current?.();
     drawingCleanup.current = null;
-    cancelAnimationFrame(animation.current);
+    timeline.current?.kill();
+    timeline.current = null;
+    interaction.current?.kill();
+    cancelAnimationFrame(focusFrame.current);
     intro.setOnReady(null);
     release();
   };
   const finish = (focus = true) => {
     if (complete.current) return;
     complete.current = true;
-    cancel(); intro.setActive(false); intro.driver?.reset();
+    cancel(); intro.setActive(false);
+    try { intro.driver?.reset(); } catch { /* The homepage remains usable if the render context was lost. */ }
+    intro.releaseWarmup();
     // Reset flushes the live canvas before the door layer can disappear.
     if (dialog.current) dialog.current.style.visibility = "hidden";
     restore.current?.(); restore.current = null;
@@ -154,124 +172,112 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
   };
   const finishEvent = useEffectEvent((focus = true) => finish(focus));
   const bypassEvent = useEffectEvent(onComplete);
-  const startDrawing = useEffectEvent((scene: HTMLElement) => prepareGateDrawing(scene, {
-    begin: () => changePhase("drawing"),
-    drop: progress => {
-      const button = keyButton.current;
-      if (!button) return;
-      scene.setAttribute("data-key-flight", "");
-      const x = (scene.clientWidth - button.offsetWidth) / 2 - button.offsetLeft;
-      const y = (scene.clientHeight - button.offsetHeight) / 2 - button.offsetTop;
-      const impact = .74;
-      const descent = Math.min(1, progress / impact);
-      const landing = easeRackIntro((descent - .58) / .42);
-      const rebound = Math.max(0, (progress - impact) / (1 - impact));
-      // Accelerating fall followed by one small, decreasing rebound.
-      const bounce = 6 * 4 * rebound * (1 - rebound) * (1 - .4 * rebound);
-      paintKey(x * (1 - easeRackIntro(descent)), y * (1 - descent * descent) - bounce,
-        -14 * (1 - landing) + bounce * .43, 1 - landing + bounce / 26, .46 + .54 * easeRackIntro(descent));
-    },
-    done: () => {
-      paintKey(0, 0, 0, 0);
-      changePhase("floor");
-      if (document.activeElement === scene) {
-        animation.current = requestAnimationFrame(() => {
-          if (phaseRef.current === "floor" && document.activeElement === scene) keyButton.current?.focus({ preventScroll: true });
-        });
-      }
-    },
-  }));
-  const tween = (from: number, to: number, duration: number, paint: (n: number) => void, done?: () => void) => {
-    cancelAnimationFrame(animation.current);
-    if (reduced()) { paint(to); done?.(); return; }
-    const start = performance.now();
-    const tick = (now: number) => {
-      if (complete.current) return;
-      const progress = Math.min(1, (now - start) / duration);
-      try {
-        paint(from + (to - from) * (1 - Math.pow(1 - progress, 3)));
-        if (progress < 1) animation.current = requestAnimationFrame(tick); else done?.();
-      } catch { finish(); }
-    };
-    animation.current = requestAnimationFrame(tick);
+  const startDrawing = useEffectEvent((scene: HTMLElement, master: gsap.core.Timeline) => {
+    measureKeyStart();
+    return prepareGateDrawing(scene, master, {
+      begin: () => changePhase("drawing"),
+      drop: progress => {
+        const { x, y } = keyStart.current;
+        const impact = .72;
+        const fall = Math.min(1, progress / impact);
+        const settle = Math.max(0, (progress - impact) / (1 - impact));
+        const bounce = 42 * settle * (1 - settle) ** 2;
+        const upright = easeRackIntro((fall - .48) / .52);
+        paintKey(x * (1 - easeRackIntro(fall)), y * (1 - fall * fall) - bounce,
+          -14 * (1 - easeRackIntro(fall)) + 2.5 * upright * (1 - easeRackIntro(settle)),
+          1 - upright + bounce / 48, .46 + .54 * easeRackIntro(fall));
+      },
+      done: () => {
+        paintKey(0, 0, 0, 0);
+        changePhase("floor");
+        intro.releaseWarmup();
+        if (document.activeElement === scene) {
+          focusFrame.current = requestAnimationFrame(() => {
+            if (phaseRef.current === "floor" && document.activeElement === scene) keyButton.current?.focus({ preventScroll: true });
+          });
+        }
+      },
+    });
+  });
+  const tweenKey = (from: typeof keyPose.current, to: typeof keyPose.current, duration: number, done?: () => void) => {
+    interaction.current?.kill();
+    if (reduced()) { paintKey(to.x, to.y, to.angle, to.lift); done?.(); return; }
+    const pose = { ...from };
+    interaction.current = gsap.to(pose, {
+      ...to, duration, ease: "power2.out", onUpdate: () => paintKey(pose.x, pose.y, pose.angle, pose.lift), onComplete: done,
+    });
   };
-  const open = () => {
-    const scene = dialog.current;
-    const aperture = doorClip.current?.getBoundingClientRect();
-    if (complete.current) return;
-    if (reduced() || !scene || !aperture) { finish(); return; }
-    const driver = intro.driver;
-    if (!driver) intro.setActive(false);
-    intro.setOnReady(null);
-    scene.style.setProperty("--ssh-interior-opacity", driver ? "0" : "1");
-    changePhase("opening");
-    const opening = { top: aperture.top / window.innerHeight, width: aperture.width / window.innerWidth, height: aperture.height / window.innerHeight };
-    const { doors, framed, push, pullback } = RACK_INTRO_TIMING;
-    const pushAt = doors + (driver ? framed : 0), pullAt = pushAt + push, duration = pullAt + pullback;
-    const start = performance.now();
-    const tick = (now: number) => {
-      if (complete.current) return;
-      if (reduced()) { finish(); return; }
-      try {
-        const elapsed = now - start;
-        const pushProgress = easeRackIntro((elapsed - pushAt) / push);
-        const pullProgress = easeRackIntro((elapsed - pullAt) / pullback);
-        const nextPhase = elapsed < pushAt ? "opening" : elapsed < pullAt ? "push-in" : "pullback";
-        if (phaseRef.current !== nextPhase) changePhase(nextPhase);
-        // Enlarge the illustrated aperture and the live render area in the same frame.
-        if (elapsed >= pushAt) {
-          scene.style.setProperty("--opening-width", `${window.innerWidth * (opening.width + (1 - opening.width) * pushProgress)}px`);
-          scene.style.setProperty("--door-top", `${opening.top * window.innerHeight * (1 - pushProgress)}px`);
-          scene.style.setProperty("--door-height", `${window.innerHeight * (opening.height + (1 - opening.height) * pushProgress)}px`);
+  const appendDoorShot = (master: gsap.core.Timeline, at: number, scene: HTMLElement) => {
+    const shot = { time: 0 };
+    const { doors, pushAt, push, pullAt, pullback } = RACK_INTRO_TIMING;
+    const duration = pullAt + pullback;
+    let driver: typeof intro.driver;
+    master.call(() => {
+      driver = intro.driver;
+      if (!driver) intro.setActive(false);
+      scene.style.setProperty("--ssh-interior-opacity", driver ? "0" : "1");
+      changePhase("opening");
+    }, [], at);
+    master.to(shot, { time: duration, duration, ease: "none", onUpdate: () => {
+      const t = shot.time;
+      const opening = doorEase(Math.min(1, t / doors));
+      const pushProgress = cameraEase(Math.max(0, Math.min(1, (t - pushAt) / push)));
+      const pullProgress = cameraEase(Math.max(0, Math.min(1, (t - pullAt) / pullback)));
+      const nextPhase = t < pushAt ? "opening" : t < pullAt ? "push-in" : "pullback";
+      if (phaseRef.current !== nextPhase) changePhase(nextPhase);
+      const angle = opening * 93;
+      if (leftPanel.current) leftPanel.current.style.transform = `rotateY(${angle}deg)`;
+      if (rightPanel.current) rightPanel.current.style.transform = `rotateY(${-angle}deg)`;
+      if (keyCarrier.current) keyCarrier.current.style.transform = `rotateY(${angle}deg)`;
+      if (architecture.current) {
+        const { zoom, rise } = cameraTravel.current;
+        architecture.current.style.transform = `translate3d(0,${rise * pushProgress}px,0) scale(${1 + (zoom - 1) * pushProgress})`;
+        architecture.current.style.opacity = String(1 - easeRackIntro((pushProgress - .84) / .16));
+      }
+      scene.setAttribute("data-open-progress", String(opening));
+      scene.setAttribute("data-shot", nextPhase === "opening" ? "doorway" : nextPhase);
+      scene.setAttribute("data-shot-progress", String(nextPhase === "opening" ? opening : nextPhase === "push-in" ? pushProgress : pullProgress));
+      if (driver && driver === intro.driver) {
+        try { driver.paint({ push: pushProgress, pullback: pullProgress }); return; }
+        catch {
+          intro.setActive(false);
+          try { driver.reset(); } catch { /* Continue the handoff over the static homepage. */ }
+          driver = null;
         }
-        paintDoors(easeRackIntro(elapsed / doors));
-        if (driver && driver === intro.driver) driver.paint({ push: pushProgress, pullback: pullProgress });
-        else {
-          // The same aperture can open onto darkness and then reveal the ready homepage.
-          scene.style.setProperty("--ssh-interior-opacity", String(1 - pullProgress));
-        }
-        const opacity = String(1 - easeRackIntro((pushProgress - .72) / .28));
-        if (floor.current) floor.current.style.opacity = opacity;
-        if (frame.current) frame.current.style.opacity = opacity;
-        scene.setAttribute("data-shot", elapsed < pushAt ? "doorway" : nextPhase);
-        scene.setAttribute("data-shot-progress", String(elapsed < pushAt ? Math.min(1, elapsed / doors) : elapsed < pullAt ? pushProgress : pullProgress));
-        if (elapsed < duration) animation.current = requestAnimationFrame(tick);
-        else animation.current = requestAnimationFrame(() => finish());
-      } catch { finish(); }
-    };
-    animation.current = requestAnimationFrame(tick);
+      }
+      scene.style.setProperty("--ssh-interior-opacity", String(1 - pullProgress));
+    } }, at);
+    master.call(() => finish(), [], at + duration);
   };
   const unlock = () => {
     if (phaseRef.current !== "held") return;
     release();
+    interaction.current?.kill();
     if (reduced()) { finish(); return; }
+    const master = timeline.current, scene = dialog.current;
+    const tip = keyTip.current?.getBoundingClientRect(), target = keyhole.current?.getBoundingClientRect();
+    if (!master || !scene || !tip || !target) { finish(); return; }
+    measureCameraTravel();
     changePhase("inserting");
-    const button = keyButton.current, hole = keyhole.current;
-    if (!button || !hole) { finish(); return; }
-    const tip = keyTip.current?.getBoundingClientRect(), target = hole.getBoundingClientRect();
-    if (!tip) { finish(); return; }
-    const from = { ...keyPose.current };
-    const x = from.x + target.left + target.width / 2 - (tip.left + tip.width / 2);
-    const y = from.y + target.top + target.height / 2 - (tip.top + tip.height / 2);
-    tween(0, 1, 230, p => paintKey(from.x + (x - from.x) * p, from.y + (y - from.y) * p), () => {
-      tween(0, 5, 100, depth => paintKey(x, y - depth), () => {
-        changePhase("turning");
-        tween(0, 90, 260, angle => paintKey(x, y - 5, angle), () => {
-          changePhase("disengaging"); skip.current?.focus({ preventScroll: true });
-          // The cross-seam bolt retracts into the left half before either panel
-          // moves. Key, cylinder, bolt, and receiver then travel with their panel.
-          tween(0, 1, 200, p => {
-            if (latch.current) latch.current.style.transform = `translateX(${-44 * p}px)`;
-          }, open);
-        });
-      });
-    });
+    const pose = { ...keyPose.current };
+    const x = pose.x + target.left + (target.width - tip.width) / 2 - tip.left;
+    const y = pose.y + target.top + (target.height - tip.height) / 2 - tip.top;
+    const at = master.duration();
+    const paint = () => paintKey(pose.x, pose.y, pose.angle);
+    master.to(pose, { x, y, duration: .25, ease: "power2.inOut", onUpdate: paint }, at)
+      .to(pose, { y: y - 5, duration: .10, ease: "power2.out", onUpdate: paint }, at + .23)
+      .to(pose, { angle: 90, duration: .24, ease: "power2.inOut", onStart: () => changePhase("turning"), onUpdate: paint }, at + .31)
+      .to(scene.querySelectorAll(".ssh-title, .ssh-instruction"), { opacity: 0, duration: .13, ease: "power2.out" }, at + .39)
+      .call(() => { changePhase("disengaging"); skip.current?.focus({ preventScroll: true }); }, [], at + .52)
+      .to(latch.current, { x: -44, duration: .18, ease: "power3.out" }, at + .52);
+    appendDoorShot(master, at + .70, scene);
+    master.play();
   };
   const pickUp = () => {
     if (phaseRef.current !== "floor") return;
     changePhase("lifting");
-    const from = { ...keyPose.current }, to = heldPosition();
-    tween(0, 1, 320, p => paintKey(from.x + (to.x - from.x) * p, from.y + (to.y - from.y) * p, 0, p), () => {
+    const to = heldPosition();
+    tweenKey(keyPose.current, { ...to, angle: 0, lift: 1 }, .32, () => {
       changePhase("held"); unlockButton.current?.focus({ preventScroll: true });
     });
   };
@@ -304,19 +310,25 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
       document.documentElement.style.overscrollBehavior = overscroll;
     };
     intro.setActive(!reduced());
-    if (intro.active) intro.driver?.paint({ push: 0, pullback: 0 });
+    if (intro.active) intro.holdWarmup();
     restore.current = cleanup;
     scene.focus({ preventScroll: true });
-    drawingCleanup.current = startDrawing(scene);
+    const master = gsap.timeline({ paused: true });
+    timeline.current = master;
+    drawingCleanup.current = startDrawing(scene, master);
     return () => {
       drawingCleanup.current?.(); drawingCleanup.current = null;
-      intro.setActive(false); intro.driver?.reset(); cleanup(); restore.current = null;
+      master.kill(); timeline.current = null;
+      interaction.current?.kill(); cancelAnimationFrame(focusFrame.current);
+      intro.setActive(false); intro.driver?.reset(); intro.releaseWarmup(); cleanup(); restore.current = null;
     };
   }, [homeRef, intro]);
 
   const resizeEvent = useEffectEvent(() => {
+    if (phaseRef.current === "drawing" || phaseRef.current === "connecting") measureKeyStart();
+    if (["opening", "push-in", "pullback"].includes(phaseRef.current)) measureCameraTravel();
     if (phaseRef.current === "held" && !drag.current) {
-      cancelAnimationFrame(animation.current);
+      interaction.current?.kill();
       const to = heldPosition(); paintKey(to.x, to.y);
     }
   });
@@ -340,10 +352,19 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
       if (!complete.current && !dialog.current?.contains(event.target as Node)) skip.current?.focus({ preventScroll: true });
     };
     const hash = () => { if (location.hash) finishEvent(false); };
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const motionChanged = () => {
+      if (!motion.matches) return;
+      if (["inserting", "turning", "disengaging", "opening", "push-in", "pullback"].includes(phaseRef.current)) finishEvent();
+      else interaction.current?.progress(1);
+    };
+    motion.addEventListener("change", motionChanged);
     document.addEventListener("keydown", key, true); document.addEventListener("focusin", focus); window.addEventListener("hashchange", hash); window.addEventListener("resize", resizeEvent);
     return () => {
+      motion.removeEventListener("change", motionChanged);
       document.removeEventListener("keydown", key, true); document.removeEventListener("focusin", focus); window.removeEventListener("hashchange", hash); window.removeEventListener("resize", resizeEvent);
-      cancelAnimationFrame(animation.current);
+      interaction.current?.kill();
+      cancelAnimationFrame(focusFrame.current);
       intro.setOnReady(null);
       const pointer = drag.current?.pointer; drag.current = null;
       if (pointer !== undefined && capturedKey?.hasPointerCapture(pointer)) capturedKey.releasePointerCapture(pointer);
@@ -352,7 +373,7 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
 
   const down = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || !event.isPrimary || !["floor", "held"].includes(phaseRef.current)) return;
-    cancelAnimationFrame(animation.current); suppressClick.current = false;
+    interaction.current?.kill(); suppressClick.current = false;
     drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, startX: keyPose.current.x, startY: keyPose.current.y, moved: false, fromFloor: phaseRef.current === "floor" };
     event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.setAttribute("data-dragging", "true");
@@ -385,9 +406,8 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
     if (!current.moved && !canceled) return; // Native click only picks up.
     if (!canceled && phaseRef.current === "held" && !(reduced() && current.fromFloor) && nearLock()) unlock();
     else {
-      const from = { ...keyPose.current };
       const held = phaseRef.current === "held", to = held ? heldPosition() : { x: 0, y: 0 };
-      tween(0, 1, 240, p => paintKey(from.x + (to.x - from.x) * p, from.y + (to.y - from.y) * p, 0, from.lift + ((held ? 1 : 0) - from.lift) * p));
+      tweenKey(keyPose.current, { ...to, angle: 0, lift: held ? 1 : 0 }, .24);
     }
   };
   const busy = phase !== "floor" && phase !== "held";
@@ -397,65 +417,68 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
   return <div ref={dialog} className="ssh-overlay font-technical font-normal" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="ssh-gate-title" aria-describedby={preparing ? "ssh-gate-loading" : "ssh-gate-instruction"} data-ssh-gate data-state={phase} data-open-progress="0">
     <div className="ssh-dark-interior" aria-hidden="true" />
     <div className="ssh-paper" aria-hidden="true" />
-    <div ref={frame} className="ssh-frame" aria-hidden="true">
-      <div className="ssh-wall-top" /><div className="ssh-wall-left" /><div className="ssh-wall-right" />
-      <WallMarks />
-      <div className="ssh-frame-portal"><FrameDrawing /></div>
-    </div>
-    <div className="ssh-doorway" data-gate-doorway>
-      <div ref={doorClip} className="ssh-door-clip" data-gate-door-clip>
-        <div ref={leftPanel} className="ssh-panel ssh-panel-left" data-gate-panel="left" aria-hidden="true">
-          <DoorLeafDrawing side="left" />
-          <div className="ssh-lock ssh-lock-left" data-gate-ink="lock">
-            <LockBodyDrawing />
-            <span ref={latch} className="ssh-latch" data-gate-latch />
-            <span ref={keyhole} className="ssh-keyhole" data-gate-keyhole>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a4 4 0 0 0-2.2 7.3L9 19h6l-.8-6.7A4 4 0 0 0 12 5Z" fill="#fff" /><path d="M5 4Q12-1 19 5M4 17q5 7 15 1" fill="none" stroke="#fff" strokeOpacity=".4" strokeWidth=".6" /></svg>
-            </span>
+    <div ref={architecture} className="ssh-architecture">
+      <div className="ssh-frame" aria-hidden="true">
+        <div className="ssh-wall-top" /><div className="ssh-wall-left" /><div className="ssh-wall-right" />
+        <WallMarks />
+        <div className="ssh-frame-portal"><FrameDrawing /></div>
+      </div>
+      <div className="ssh-doorway" data-gate-doorway>
+        <div ref={doorClip} className="ssh-door-clip" data-gate-door-clip>
+          <div ref={leftPanel} className="ssh-panel ssh-panel-left" data-gate-panel="left" aria-hidden="true">
+            <DoorLeafDrawing side="left" />
+            <div className="ssh-lock ssh-lock-left" data-gate-ink="lock">
+              <LockBodyDrawing />
+              <span ref={latch} className="ssh-latch" data-gate-latch />
+              <span ref={keyhole} className="ssh-keyhole" data-gate-keyhole>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a4 4 0 0 0-2.2 7.3L9 19h6l-.8-6.7A4 4 0 0 0 12 5Z" fill="#fff" /><path d="M5 4Q12-1 19 5M4 17q5 7 15 1" fill="none" stroke="#fff" strokeOpacity=".4" strokeWidth=".6" /></svg>
+              </span>
+            </div>
+          </div>
+          <div ref={rightPanel} className="ssh-panel ssh-panel-right" data-gate-panel="right" aria-hidden="true">
+            <DoorLeafDrawing side="right" />
+            <div className="ssh-lock ssh-lock-right" data-gate-ink="lock"><StrikeDrawing /></div>
           </div>
         </div>
-        <div ref={rightPanel} className="ssh-panel ssh-panel-right" data-gate-panel="right" aria-hidden="true">
-          <DoorLeafDrawing side="right" />
-          <div className="ssh-lock ssh-lock-right" data-gate-ink="lock"><StrikeDrawing /></div>
-        </div>
       </div>
-    </div>
-    <div ref={floor} className="ssh-floor" data-gate-floor aria-hidden="true">
-      <FloorDrawing />
-      <span ref={keyShadow} className="ssh-key-shadow"><KeyShadowDrawing /></span>
+      <div className="ssh-floor" data-gate-floor aria-hidden="true">
+        <FloorDrawing />
+        <span ref={keyShadow} className="ssh-key-shadow"><KeyShadowDrawing /></span>
+      </div>
+      <div className="ssh-key-clip"><div ref={keyCarrier} className="ssh-key-carrier">
+        <button ref={keyButton} type="button" className="ssh-key" aria-label={preparing ? "Golden key" : phase === "floor" ? "Pick up the key" : "Held key"} aria-describedby="ssh-gate-instruction" aria-disabled={busy} tabIndex={busy ? -1 : 0} data-gate-key
+          onKeyDown={preventRepeat}
+          onPointerDown={down} onPointerMove={event => move(event)} onPointerUp={event => up(event)} onPointerCancel={event => up(event, true)}
+          onLostPointerCapture={event => { if (drag.current?.pointer === event.pointerId) up(event, true); }}
+          onClick={event => {
+            if (event.detail !== 0 && suppressClick.current) { suppressClick.current = false; return; }
+            if (phaseRef.current === "floor") pickUp(); else if (phaseRef.current === "held") unlockButton.current?.focus({ preventScroll: true });
+          }}>
+          <span ref={keyArt} className="ssh-key-object">
+            <svg viewBox="0 0 104 104" width="104" height="104" aria-hidden="true">
+              <path d={keyPath} fill="#000" fillOpacity=".7" fillRule="evenodd" transform="translate(0 4)" />
+              <path d={keyPath} fill="#F6B94F" fillRule="evenodd" stroke="#000" strokeOpacity=".7" strokeWidth=".65" />
+              <path d="m49 34 5 3m-6 6 6 3m-6 8 6 3M38 88l6 6m18-3 4-6m-8-12 8 5" stroke="#000" strokeOpacity=".3" strokeWidth=".65" fill="none" />
+              <path d="M50 14v48M42 94c-9-7-8-18-1-24" fill="none" stroke="#fff" strokeOpacity=".6" strokeWidth="1" />
+            </svg>
+            <span ref={keyTip} className="ssh-key-tip" data-gate-key-tip />
+          </span>
+        </button>
+      </div></div>
     </div>
     <div className="ssh-drawing-guides" aria-hidden="true" />
     <div className="ssh-connection" aria-hidden={!preparing}>
       <ConnectionDrawing />
       <div id="ssh-gate-loading" className="ssh-connection-status">
         <p>ESTABLISHING CONNECTION</p>
-        <progress className="ssh-connection-progress" aria-label="Connection readiness" value={0} max={2} />
+        <progress className="sr-only" aria-label="Connection readiness" value={0} max={2} />
+        <span className="ssh-connection-progress" aria-hidden="true"><span className="ssh-progress-fill" /></span>
       </div>
     </div>
     <h2 id="ssh-gate-title" className="ssh-title" data-gate-ink="title">SSH KEY GATE</h2>
     <button ref={unlockButton} type="button" className="ssh-unlock" aria-label="Insert and turn key" aria-describedby="ssh-gate-instruction" aria-disabled={phase !== "held"} tabIndex={phase === "held" ? 0 : -1} data-gate-unlock
       onKeyDown={preventRepeat} onClick={unlock} />
-    <div className="ssh-key-clip"><div ref={keyCarrier} className="ssh-key-carrier">
-      <button ref={keyButton} type="button" className="ssh-key" aria-label={preparing ? "Golden key" : phase === "floor" ? "Pick up the key" : "Held key"} aria-describedby="ssh-gate-instruction" aria-disabled={busy} tabIndex={busy ? -1 : 0} data-gate-key
-        onKeyDown={preventRepeat}
-        onPointerDown={down} onPointerMove={event => move(event)} onPointerUp={event => up(event)} onPointerCancel={event => up(event, true)}
-        onLostPointerCapture={event => { if (drag.current?.pointer === event.pointerId) up(event, true); }}
-        onClick={event => {
-          if (event.detail !== 0 && suppressClick.current) { suppressClick.current = false; return; }
-          if (phaseRef.current === "floor") pickUp(); else if (phaseRef.current === "held") unlockButton.current?.focus({ preventScroll: true });
-        }}>
-        <span ref={keyArt} className="ssh-key-object">
-          <svg viewBox="0 0 104 104" width="104" height="104" aria-hidden="true">
-            <path d={keyPath} fill="#000" fillOpacity=".7" fillRule="evenodd" transform="translate(0 4)" />
-            <path d={keyPath} fill="#F6B94F" fillRule="evenodd" stroke="#000" strokeOpacity=".7" strokeWidth=".65" />
-            <path d="m49 34 5 3m-6 6 6 3m-6 8 6 3M38 88l6 6m18-3 4-6m-8-12 8 5" stroke="#000" strokeOpacity=".3" strokeWidth=".65" fill="none" />
-            <path d="M50 14v48M42 94c-9-7-8-18-1-24" fill="none" stroke="#fff" strokeOpacity=".6" strokeWidth="1" />
-          </svg>
-          <span ref={keyTip} className="ssh-key-tip" data-gate-key-tip />
-        </span>
-      </button>
-    </div></div>
-    <p id="ssh-gate-instruction" className="ssh-instruction" aria-live="polite">{phase === "floor" ? "Pick up the key" : phase === "lifting" || phase === "held" ? "Insert the key" : "Connecting…"}</p>
+    <p id="ssh-gate-instruction" className="ssh-instruction" data-gate-ink="instruction" aria-live="polite">{preparing || phase === "floor" ? "Pick up the key" : phase === "lifting" || phase === "held" ? "Insert the key" : "Connecting…"}</p>
     <button ref={skip} type="button" className="ssh-skip" data-gate-skip onClick={() => finish()}>Skip intro <span aria-hidden="true">↗</span></button>
   </div>;
 }

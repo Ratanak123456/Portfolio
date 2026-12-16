@@ -6,9 +6,11 @@
 }
 .ssh-home { width: 100%; min-width: 0; }
 .ssh-overlay {
-  --opening-width: min(62vw, 640px, 70vh); --door-top: 19%; --door-height: 58%;
+  --opening-width: min(62vw, 640px, 70vh); --door-top: 19dvh; --door-height: 58dvh;
   --door-bottom: calc(var(--door-top) + var(--door-height));
   --opening-side: calc((100% - var(--opening-width)) / 2);
+  --hinge-center: calc(var(--door-top) + var(--door-height) * .5);
+  --key-floor-top: calc(var(--door-bottom) + 12px);
   position: fixed; inset: 0; z-index: 100; overflow: hidden;
   color: #000; isolation: isolate;
 }
@@ -20,13 +22,17 @@
 .ssh-overlay:is([data-state="connecting"], [data-state="drawing"]):not([data-drawing-done]) [data-gate-ink] {
   visibility: hidden;
 }
-.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]):not([data-key-flight]) .ssh-key {
-  top: calc(50% - 52px); left: calc(50% - 52px);
-  transform: rotate(-14deg) scale(.46); transform-origin: center;
+.ssh-overlay [data-gate-trace] { --gate-trace: 0; }
+.ssh-overlay:not([data-drawing-done]) [data-gate-stroke] {
+  stroke-dasharray: var(--stroke-length, 100vmax);
+  stroke-dashoffset: calc(var(--stroke-length, 100vmax) * (1 - var(--gate-trace, 0)));
 }
-.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]):not([data-key-flight]) .ssh-key-object { transform: none; }
-.ssh-overlay[data-state="drawing"][data-key-flight] .ssh-key { transform-origin: center; }
-.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]):not([data-key-flight]) .ssh-key-shadow { opacity: 0; }
+.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]) .ssh-key {
+  transform: translate(-16px, calc(50dvh - 52px - var(--key-floor-top))) rotate(-14deg) scale(.46);
+  transform-origin: center;
+}
+.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]) .ssh-key-object { transform: none; }
+.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]) .ssh-key-shadow { opacity: 0; }
 .ssh-connection, .ssh-drawing-guides { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
 .ssh-overlay:not(:is([data-state="connecting"], [data-state="drawing"])) :is(.ssh-connection, .ssh-drawing-guides) { display: none; }
 .ssh-connection .ssh-connection-drawing {
@@ -40,12 +46,8 @@
 .ssh-connection-status p {
   margin: 0; font-size: 10px; letter-spacing: .23em; line-height: 1.5; color: rgb(0 0 0 / 65%);
 }
-.ssh-connection-progress {
-  appearance: none; display: block; width: 88px; height: 2px; border: 0; background: #e6e6e6;
-}
-.ssh-connection-progress::-webkit-progress-bar { background: #e6e6e6; }
-.ssh-connection-progress::-webkit-progress-value { background: #F6B94F; transition: width .16s ease-out; }
-.ssh-connection-progress::-moz-progress-bar { background: #F6B94F; }
+.ssh-connection-progress { display: block; width: 88px; height: 2px; background: #e6e6e6; }
+.ssh-progress-fill { display: block; height: 100%; background: #F6B94F; transform: scaleX(0); transform-origin: left; }
 .ssh-drawing-guides { z-index: 6; opacity: 0; }
 .ssh-drawing-guides::before, .ssh-drawing-guides::after { content: ""; position: absolute; }
 .ssh-drawing-guides::before {
@@ -56,19 +58,18 @@
   left: max(12px, calc(var(--opening-side) - 80px)); right: max(12px, calc(var(--opening-side) - 80px));
   top: 50%; border-top: 1px dashed rgb(0 0 0 / 15%);
 }
-.ssh-guide-orbit { animation: ssh-guide-drift 5s linear infinite; }
-@keyframes ssh-guide-drift { to { stroke-dashoffset: -28; } }
 .ssh-drawing { display: block; width: 100%; height: 100%; }
 .ssh-drawing :is(path, circle, ellipse) { vector-effect: non-scaling-stroke; }
+.ssh-architecture { position: absolute; inset: 0; z-index: 2; pointer-events: none; transform-origin: 50% var(--hinge-center); }
 .ssh-doorway, .ssh-frame-portal {
   position: absolute; top: var(--door-top); left: var(--opening-side);
   width: var(--opening-width); height: var(--door-height);
 }
 .ssh-doorway { z-index: 2; }
-.ssh-door-clip { position: absolute; inset: 0; overflow: hidden; }
-.ssh-panel { position: absolute; top: 0; bottom: 0; width: 50%; background: #fff; will-change: transform; }
-.ssh-panel-left { left: 0; z-index: 2; }
-.ssh-panel-right { right: 0; z-index: 1; }
+.ssh-door-clip { position: absolute; inset: 0; overflow: hidden; perspective: 1040px; }
+.ssh-panel { position: absolute; top: 0; bottom: 0; width: 50%; background: #fff; backface-visibility: hidden; }
+.ssh-panel-left { left: 0; z-index: 2; transform-origin: left center; }
+.ssh-panel-right { right: 0; z-index: 1; transform-origin: right center; }
 .ssh-leaf-drawing { position: absolute; inset: 0; }
 .ssh-frame { position: absolute; z-index: 7; inset: 0; pointer-events: none; }
 .ssh-frame-portal { overflow: visible; }
@@ -117,15 +118,20 @@
 .ssh-overlay:is([data-state="opening"], [data-state="push-in"], [data-state="pullback"]) .ssh-key-clip {
   z-index: 6;
   clip-path: inset(var(--door-top) var(--opening-side) calc(100% - var(--door-bottom)));
+  perspective: 1040px;
+  perspective-origin: 50% var(--hinge-center);
 }
-.ssh-key-carrier { position: absolute; inset: 0; pointer-events: none; }
+.ssh-key-carrier { position: absolute; inset: 0; pointer-events: none; transform-origin: var(--opening-side) var(--hinge-center); backface-visibility: hidden; }
+.ssh-overlay[data-state="opening"] :is(.ssh-panel, .ssh-key-carrier), .ssh-overlay[data-state="push-in"] .ssh-architecture { will-change: transform; }
 .ssh-key {
-  position: absolute; left: calc(50% - 36px); top: calc(var(--door-bottom) + 12px);
+  position: absolute; left: calc(50% - 36px); top: var(--key-floor-top);
   width: 104px; height: 104px; padding: 0; border: 0; border-radius: 12px;
   background: transparent; cursor: grab; pointer-events: auto;
   touch-action: none; user-select: none; -webkit-tap-highlight-color: transparent;
-  transform-origin: 50% 12px; outline-offset: 2px; will-change: transform;
+  transform-origin: 50% 12px; outline-offset: 2px;
 }
+.ssh-overlay:is([data-state="drawing"], [data-state="lifting"], [data-state="inserting"], [data-state="turning"]) .ssh-key,
+.ssh-key[data-dragging] { will-change: transform; }
 .ssh-key-object { position: absolute; inset: 0; display: block; transform: rotateX(64deg) rotate(-62deg); transform-origin: 50% 50%; }
 .ssh-key svg { display: block; }
 .ssh-key-tip { position: absolute; left: 51px; top: 11px; width: 2px; height: 2px; pointer-events: none; }
@@ -138,7 +144,7 @@
   margin: 0; text-align: center; font-size: 13px; line-height: 1.5;
   letter-spacing: .015em; color: rgb(0 0 0 / 75%); pointer-events: none;
 }
-.ssh-overlay:is([data-state="connecting"], [data-state="drawing"], [data-state="disengaging"], [data-state="opening"], [data-state="push-in"], [data-state="pullback"]) :is(.ssh-instruction, .ssh-unlock) { visibility: hidden; }
+.ssh-overlay:is([data-state="disengaging"], [data-state="opening"], [data-state="push-in"], [data-state="pullback"]) :is(.ssh-instruction, .ssh-unlock) { visibility: hidden !important; }
 .ssh-overlay:is([data-state="disengaging"], [data-state="opening"], [data-state="push-in"], [data-state="pullback"]) .ssh-title { visibility: hidden; }
 .ssh-skip {
   position: absolute; top: max(22px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); z-index: 10;
@@ -149,45 +155,36 @@
 .ssh-skip:hover { text-decoration: underline; text-underline-offset: 4px; }
 .ssh-skip:focus-visible { outline: 1px dashed #000; }
 @media (max-width: 767px) {
-  .ssh-overlay { --opening-width: 82vw; --door-top: 18%; --door-height: 59%; }
+  .ssh-overlay { --opening-width: 82vw; --door-top: 18dvh; --door-height: 59dvh; }
   .ssh-title { top: calc(var(--door-top) - 76px); font-size: 10px; }
   .ssh-skip { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
   .ssh-instruction { font-size: 12px; }
 }
 @media (max-height: 650px) {
-  .ssh-overlay { --door-top: 21%; --door-height: 51%; }
-  .ssh-key { top: calc(var(--door-bottom) - 4px); }
+  .ssh-overlay { --door-top: 21dvh; --door-height: 51dvh; --key-floor-top: calc(var(--door-bottom) - 4px); }
   .ssh-key-shadow { top: 42px; }
   .ssh-instruction { top: calc(var(--door-bottom) + 103px); font-size: 12px; }
   .ssh-title { top: calc(var(--door-top) - 65px); }
 }
 @media (max-height: 450px) {
-  .ssh-overlay { --door-top: 23%; --door-height: 46%; }
-  .ssh-key { top: calc(var(--door-bottom) - 16px); }
+  .ssh-overlay { --door-top: 23dvh; --door-height: 46dvh; --key-floor-top: calc(var(--door-bottom) - 16px); }
   .ssh-key-shadow { top: 30px; }
   .ssh-instruction { top: auto; bottom: 7px; }
   .ssh-title { top: calc(var(--door-top) - 53px); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ssh-panel, .ssh-key { will-change: auto; }
-  .ssh-guide-orbit { animation: none; }
-  .ssh-connection-progress::-webkit-progress-value { transition: none; }
-}
 
 .ssh-home [data-ssh-focus]:focus { outline: none; }
 
-/* Real render dimensions, never a CSS-scaled canvas. The original grid cell
-   stays in place while this same live renderer moves back into its bounds. */
+/* The grid cell stays reserved while one fixed-size buffer renders the moving shot. */
 .ssh-home[data-rack-intro] { overflow: clip; }
-.ssh-home[data-rack-intro] :is(.rack-render-area, main > :first-child) {
-  background: color-mix(in srgb, #000, var(--hero-background) calc(var(--rack-intro-ui, 0) * 100%));
-}
+.ssh-home[data-rack-intro] :is(.rack-render-area, main > :first-child) { background: #000; }
 .ssh-home[data-rack-intro] .rack-render-area {
-  position: fixed; right: auto; bottom: auto; z-index: 30;
+  position: fixed; inset: 0; z-index: 30; contain: layout paint;
 }
+.ssh-home[data-rack-intro] .rack-backdrop { transform-origin: top left; }
 .ssh-home[data-rack-intro] > header,
 .ssh-home[data-rack-intro] .hero-intro,
-.ssh-home[data-rack-intro] main > :not(:first-child),
-.ssh-home[data-rack-intro] .rack-render-area > :not(:has(canvas)) { opacity: var(--rack-intro-ui, 0); }
+.ssh-home[data-rack-intro] .rack-render-area > :not(:has(canvas), .rack-backdrop) { opacity: 0; }
+.ssh-home[data-rack-intro] main > :not(:first-child) { visibility: hidden; }
 .ssh-home[data-rack-intro] .rack-part-control,
 .ssh-home[data-rack-intro] .rack-render-area button { visibility: hidden; }

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
 // Separate, code-native drawings. No text or rack image is embedded in the art.
-function Pencil({ d, opacity = .56, width = .75 }: { d: string; opacity?: number; width?: number }) {
+function Pencil({ d, opacity = .56, width = .75, trace = false }: { d: string; opacity?: number; width?: number; trace?: boolean }) {
   return <g fill="none" stroke="#000" strokeLinecap="round" strokeLinejoin="round">
-    <path d={d} strokeOpacity={opacity} strokeWidth={width} />
-    <path d={d} transform="translate(1.3 .9)" strokeOpacity={opacity * .27} strokeWidth={width * .65} />
+    <path d={d} data-gate-stroke={trace ? "" : undefined} strokeOpacity={opacity} strokeWidth={width} />
+    <path d={d} data-gate-stroke={trace ? "" : undefined} transform="translate(1.3 .9)" strokeOpacity={opacity * .27} strokeWidth={width * .65} />
   </g>;
 }
 function Drawing({ children, viewBox, className = "" }: { children: ReactNode; viewBox: string; className?: string }) {
@@ -37,7 +37,11 @@ export function DoorLeafDrawing({ side }: { side: "left" | "right" }) {
   return <Drawing viewBox="0 0 500 1000" className="ssh-leaf-drawing">
     <Hatching id={id} />
     <path d="M0 0H500V1000H0Z" fill="#fff" />
-    <g data-gate-ink="leaf"><Pencil d="M2 3 498 2 499 998 1 999Z M10 7l-1 983M491 8l1 981" opacity={.45} /></g>
+    <g data-gate-ink="leaf" data-gate-trace>
+      <Pencil d={side === "left" ? "M498 2 2 3 1 999 499 998Z" : "M2 3 498 2 499 998 1 999Z"} opacity={.45} trace />
+      <Pencil d="M10 7l-1 983" opacity={.45} trace />
+      <Pencil d="M491 8l1 981" opacity={.45} trace />
+    </g>
     <g data-gate-ink="detail">
       <Recess y={55} height={552} id={id} />
       <Recess y={674} height={264} id={id} />
@@ -65,12 +69,21 @@ export function FrameDrawing() {
       </g>
       <path d="M1054-70h18v1112h-15Z M-57 1023H1072V1046H-57Z" fill="url(#ssh-frame-hatch)" opacity=".66" />
     </g>
-    <g data-gate-ink="outer-frame">
-      <Pencil d="M-73 1037-72-91Q494-93 1072-90L1073 1043M-61 1022-60-78H1060L1061 1028" opacity={.64} />
+    <g data-gate-ink="outer-frame" data-gate-trace>
+      <Pencil d="M497-91.75Q211-92-72-91L-73 1037" opacity={.64} trace />
+      <Pencil d="M497-91.75Q783-91.5 1072-90L1073 1043" opacity={.64} trace />
+      <Pencil d="M500-78H-60L-61 1022" opacity={.64} trace />
+      <Pencil d="M500-78H1060L1061 1028" opacity={.64} trace />
     </g>
-    <g data-gate-ink="inner-frame">
-      <Pencil d="M-49 1009-48-64H1048L1049 1016M-26 1007-25-32Q484-34 1025-31L1026 1012" opacity={.72} />
-      <Pencil d="M-14 1001-16-17H1016V1004M0 998 0 0Q492-1 1000 0V1000" opacity={.85} width={.9} />
+    <g data-gate-ink="inner-frame" data-gate-trace>
+      <Pencil d="M500-64H-48L-49 1009" opacity={.72} trace />
+      <Pencil d="M500-64H1048L1049 1016" opacity={.72} trace />
+      <Pencil d="M492-32.75Q229.5-33-25-32L-26 1007" opacity={.72} trace />
+      <Pencil d="M492-32.75Q754.5-32.5 1025-31L1026 1012" opacity={.72} trace />
+      <Pencil d="M500-17H-16L-14 1001" opacity={.85} width={.9} trace />
+      <Pencil d="M500-17H1016V1004" opacity={.85} width={.9} trace />
+      <Pencil d="M496-.5Q246-.5 0 0V998" opacity={.85} width={.9} trace />
+      <Pencil d="M496-.5Q746-.5 1000 0V1000" opacity={.85} width={.9} trace />
     </g>
     <g data-gate-ink="environment">
       <Pencil d="M-71-91-48-64-25-32 0 0M1072-90l-24 26-23 33-25 31M-72 1040l47-31 25-9M1072 1041l-46-29-26-12" opacity={.48} />
@@ -93,8 +106,13 @@ export function WallMarks() {
 }
 export function FloorDrawing() {
   return <Drawing viewBox="0 0 1000 1000" className="ssh-floor-drawing">
-    <g data-gate-ink="floor">
-      <Pencil d="M284 0Q156 450-24 1000M429 0Q395 415 331 1000M574 0q50 459 145 1000M718 0q156 455 324 1000" opacity={.22} width={.65} />
+    <g data-gate-ink="floor" data-gate-trace>
+      <Pencil d="M284 0Q156 450-24 1000" opacity={.22} width={.65} trace />
+      <Pencil d="M429 0Q395 415 331 1000" opacity={.22} width={.65} trace />
+      <Pencil d="M574 0q50 459 145 1000" opacity={.22} width={.65} trace />
+      <Pencil d="M718 0q156 455 324 1000" opacity={.22} width={.65} trace />
+    </g>
+    <g data-gate-ink="environment">
       <Pencil d="M0 347q464-5 1000 1M0 864q467 4 1000-2" opacity={.15} width={.55} />
     </g>
     <g data-gate-ink="environment" stroke="#000" strokeWidth=".5" strokeOpacity=".12" fill="none" strokeLinecap="round">
