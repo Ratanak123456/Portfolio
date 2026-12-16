@@ -1,5 +1,5 @@
 import { ProjectsTitle } from "./projects-transition";
-import { PortraitReveal } from "./portrait-reveal";
+import { SandPortrait } from "./sand-portrait";
 import { SkillsCatalog } from "./skills-catalog";
 import { ProjectContainers } from "./project-containers";
 import "./about-section.css";
@@ -15,7 +15,7 @@ export function AboutSection() {
           Hey, I’m<br />Ratanak<span className="text-hero-amber">.</span>
         </h2>
       </div>
-      <PortraitReveal photo="/My_Pic/me.svg" alternate="/My_Pic/Wolverine.svg" />
+      <SandPortrait />
       <div className="about-bio" data-scroll-entry data-entry-after="about" data-entry-delay="120">
         <p>I’m a DevOps engineer who likes figuring out what happens after the code is written. I build CI/CD pipelines, deploy apps with Docker, and use my homelab to test what breaks and how to fix it.</p>
       </div>

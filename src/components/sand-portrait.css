@@ -1,0 +1,23 @@
+.sand-portrait {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+  aspect-ratio: 640 / 650;
+  margin: 0;
+  justify-self: center;
+  overflow: clip;
+  color: var(--hero-background);
+}
+
+.sand-portrait-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sand-portrait-canvas[hidden] {
+  display: none;
+}
