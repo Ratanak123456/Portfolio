@@ -2,13 +2,41 @@
 
 import { Component, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type PointerEvent as ReactPointerEvent } from "react";
 import "./ssh-key-gate.css";
-import { DoorLeafDrawing, FloorDrawing, FrameDrawing, KeyShadowDrawing, LockBodyDrawing, StrikeDrawing, WallMarks } from "./entrance-artwork";
+import { ConnectionDrawing, DoorLeafDrawing, FloorDrawing, FrameDrawing, KeyShadowDrawing, LockBodyDrawing, StrikeDrawing, WallMarks } from "./entrance-artwork";
+import { prepareGateDrawing } from "./gate-drawing";
 
 import { RackIntroContext, RackIntroBridge, RACK_INTRO_TIMING, easeRackIntro } from "@/components/rack/rack-intro";
 
 // Retain the previous intro's session marker so completed visits stay completed.
 const SESSION_KEY = "portfolio:firewall-gate:v1";
-type Phase = "floor" | "lifting" | "held" | "inserting" | "turning" | "disengaging" | "opening" | "push-in" | "pullback";
+// Run before the gate markup is painted, so a fresh dark-theme visit starts on white.
+const INTRO_BOOTSTRAP = `(() => {
+  const shell = document.currentScript?.parentElement;
+  if (!shell) return;
+  try {
+    if (location.hash || sessionStorage.getItem(${JSON.stringify(SESSION_KEY)}) === "complete") return;
+  } catch { return; }
+  shell.dataset.sshIntro = "pending";
+  function dismiss(event) {
+    if (!(event.target instanceof Element) || !event.target.closest("[data-gate-skip]")) return;
+    shell.removeAttribute("data-ssh-intro");
+    try { sessionStorage.setItem(${JSON.stringify(SESSION_KEY)}, "complete"); } catch {}
+    cleanup();
+  }
+  function cleanup() {
+    clearTimeout(watchdog);
+    shell.removeEventListener("click", dismiss);
+    shell.removeEventListener("ssh-gate-hydrated", cleanup);
+  }
+  const watchdog = setTimeout(() => {
+    if (shell.dataset.sshIntro === "pending") shell.removeAttribute("data-ssh-intro");
+    cleanup();
+  }, 6000);
+  shell.addEventListener("click", dismiss);
+  shell.addEventListener("ssh-gate-hydrated", cleanup, { once: true });
+})();`;
+
+type Phase = "connecting" | "drawing" | "floor" | "lifting" | "held" | "inserting" | "turning" | "disengaging" | "opening" | "push-in" | "pullback";
 type Drag = { pointer: number; x: number; y: number; startX: number; startY: number; moved: boolean; fromFloor: boolean };
 
 class GateBoundary extends Component<{ children: ReactNode; onFail: () => void }, { failed: boolean }> {
@@ -20,31 +48,30 @@ class GateBoundary extends Component<{ children: ReactNode; onFail: () => void }
 
 /** The server-rendered portfolio is always present, including with no JavaScript. */
 export function SSHKeyGate({ children }: { children: ReactNode }) {
+  const shell = useRef<HTMLDivElement>(null);
   const home = useRef<HTMLDivElement>(null);
   const [intro] = useState(() => new RackIntroBridge());
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    let live = true;
-    queueMicrotask(() => {
-      if (!live) return;
-      try {
-        if (!location.hash && sessionStorage.getItem(SESSION_KEY) !== "complete") setActive(true);
-      } catch { /* Storage/privacy failures leave the homepage accessible. */ }
-    });
-    return () => { live = false; };
-  }, []);
+  const [active, setActive] = useState(true);
+  const dismiss = () => {
+    shell.current?.removeAttribute("data-ssh-intro");
+    shell.current?.dispatchEvent(new Event("ssh-gate-hydrated"));
+    setActive(false);
+  };
   return <RackIntroContext value={intro}>
-    <div ref={home} className="ssh-home" data-ssh-home>{children}</div>
-    <GateBoundary onFail={() => setActive(false)}>
-      {active && <GateOverlay homeRef={home} onComplete={() => setActive(false)} />}
-    </GateBoundary>
+    <div ref={shell} className="ssh-shell" suppressHydrationWarning>
+      <script dangerouslySetInnerHTML={{ __html: INTRO_BOOTSTRAP }} />
+      <GateBoundary onFail={dismiss}>
+        {active && <GateOverlay homeRef={home} onComplete={dismiss} />}
+      </GateBoundary>
+      <div ref={home} className="ssh-home" data-ssh-home>{children}</div>
+    </div>
   </RackIntroContext>;
 }
 
 function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElement | null>; onComplete: () => void }) {
   const intro = useContext(RackIntroContext)!;
-  const [phase, setPhase] = useState<Phase>("floor");
-  const phaseRef = useRef<Phase>("floor");
+  const [phase, setPhase] = useState<Phase>("connecting");
+  const phaseRef = useRef<Phase>("connecting");
   const doorClip = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null), leftPanel = useRef<HTMLDivElement>(null), rightPanel = useRef<HTMLDivElement>(null);
   const unlockButton = useRef<HTMLButtonElement>(null), keyArt = useRef<HTMLSpanElement>(null), keyTip = useRef<HTMLSpanElement>(null);
@@ -53,12 +80,13 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
   const keyPose = useRef({ x: 0, y: 0, angle: 0, lift: 0 });
   const drag = useRef<Drag | null>(null);
   const animation = useRef(0);
+  const drawingCleanup = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false), complete = useRef(false), restore = useRef<(() => void) | null>(null);
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const changePhase = (next: Phase) => { phaseRef.current = next; setPhase(next); };
-  const paintKey = (x: number, y: number, angle = 0, lift = 1) => {
+  const paintKey = (x: number, y: number, angle = 0, lift = 1, scale = 1) => {
     keyPose.current = { x, y, angle, lift };
-    if (keyButton.current) keyButton.current.style.transform = `translate(${x}px, ${y}px) rotate(${angle}deg)`;
+    if (keyButton.current) keyButton.current.style.transform = `translate(${x}px, ${y}px) rotate(${angle}deg) scale(${scale})`;
     if (keyArt.current) keyArt.current.style.transform = `rotateX(${64 * (1 - lift)}deg) rotate(${-62 * (1 - lift)}deg)`;
     if (keyShadow.current) {
       keyShadow.current.style.opacity = String(.23 - .2 * lift);
@@ -93,6 +121,8 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
     if (pointer !== undefined && keyButton.current?.hasPointerCapture(pointer)) keyButton.current.releasePointerCapture(pointer);
   };
   const cancel = () => {
+    drawingCleanup.current?.();
+    drawingCleanup.current = null;
     cancelAnimationFrame(animation.current);
     intro.setOnReady(null);
     release();
@@ -123,6 +153,34 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
     onComplete();
   };
   const finishEvent = useEffectEvent((focus = true) => finish(focus));
+  const bypassEvent = useEffectEvent(onComplete);
+  const startDrawing = useEffectEvent((scene: HTMLElement) => prepareGateDrawing(scene, {
+    begin: () => changePhase("drawing"),
+    drop: progress => {
+      const button = keyButton.current;
+      if (!button) return;
+      scene.setAttribute("data-key-flight", "");
+      const x = (scene.clientWidth - button.offsetWidth) / 2 - button.offsetLeft;
+      const y = (scene.clientHeight - button.offsetHeight) / 2 - button.offsetTop;
+      const impact = .74;
+      const descent = Math.min(1, progress / impact);
+      const landing = easeRackIntro((descent - .58) / .42);
+      const rebound = Math.max(0, (progress - impact) / (1 - impact));
+      // Accelerating fall followed by one small, decreasing rebound.
+      const bounce = 6 * 4 * rebound * (1 - rebound) * (1 - .4 * rebound);
+      paintKey(x * (1 - easeRackIntro(descent)), y * (1 - descent * descent) - bounce,
+        -14 * (1 - landing) + bounce * .43, 1 - landing + bounce / 26, .46 + .54 * easeRackIntro(descent));
+    },
+    done: () => {
+      paintKey(0, 0, 0, 0);
+      changePhase("floor");
+      if (document.activeElement === scene) {
+        animation.current = requestAnimationFrame(() => {
+          if (phaseRef.current === "floor" && document.activeElement === scene) keyButton.current?.focus({ preventScroll: true });
+        });
+      }
+    },
+  }));
   const tween = (from: number, to: number, duration: number, paint: (n: number) => void, done?: () => void) => {
     cancelAnimationFrame(animation.current);
     if (reduced()) { paint(to); done?.(); return; }
@@ -138,55 +196,50 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
     animation.current = requestAnimationFrame(tick);
   };
   const open = () => {
-    if (reduced()) { finish(); return; }
-    const startOpening = () => {
-      intro.setOnReady(null);
+    const scene = dialog.current;
+    const aperture = doorClip.current?.getBoundingClientRect();
+    if (complete.current) return;
+    if (reduced() || !scene || !aperture) { finish(); return; }
+    const driver = intro.driver;
+    if (!driver) intro.setActive(false);
+    intro.setOnReady(null);
+    scene.style.setProperty("--ssh-interior-opacity", driver ? "0" : "1");
+    changePhase("opening");
+    const opening = { top: aperture.top / window.innerHeight, width: aperture.width / window.innerWidth, height: aperture.height / window.innerHeight };
+    const { doors, framed, push, pullback } = RACK_INTRO_TIMING;
+    const pushAt = doors + (driver ? framed : 0), pullAt = pushAt + push, duration = pullAt + pullback;
+    const start = performance.now();
+    const tick = (now: number) => {
       if (complete.current) return;
       if (reduced()) { finish(); return; }
-      changePhase("opening");
-      const aperture = doorClip.current!.getBoundingClientRect();
-      const opening = { left: aperture.left / window.innerWidth, top: aperture.top / window.innerHeight, width: aperture.width / window.innerWidth, height: aperture.height / window.innerHeight };
-      const { doors, framed, push, pullback } = RACK_INTRO_TIMING;
-      const pushAt = doors + framed, pullAt = pushAt + push, duration = pullAt + pullback;
-      const start = performance.now();
-      const tick = (now: number) => {
-        if (complete.current) return;
-        if (reduced()) { finish(); return; }
-        try {
-          const elapsed = now - start;
-          const pushProgress = easeRackIntro((elapsed - pushAt) / push);
-          const pullProgress = easeRackIntro((elapsed - pullAt) / pullback);
-          const nextPhase = elapsed < pushAt ? "opening" : elapsed < pullAt ? "push-in" : "pullback";
-          if (phaseRef.current !== nextPhase) changePhase(nextPhase);
-          // Enlarge the actual illustrated aperture as we pass the jambs.
-          // The live canvas is resized by its driver, never CSS-scaled.
-          if (elapsed >= pushAt && dialog.current) {
-            dialog.current.style.setProperty("--opening-width", `${window.innerWidth * (opening.width + (1 - opening.width) * pushProgress)}px`);
-            dialog.current.style.setProperty("--door-top", `${opening.top * window.innerHeight * (1 - pushProgress)}px`);
-            dialog.current.style.setProperty("--door-height", `${window.innerHeight * (opening.height + (1 - opening.height) * pushProgress)}px`);
-          }
-          paintDoors(easeRackIntro(elapsed / doors));
-          intro.driver?.paint({ push: pushProgress, pullback: pullProgress });
-          const opacity = String(1 - easeRackIntro((pushProgress - .72) / .28));
-          if (floor.current) floor.current.style.opacity = opacity;
-          if (frame.current) frame.current.style.opacity = opacity;
-          dialog.current?.setAttribute("data-shot", elapsed < pushAt ? "doorway" : elapsed < pullAt ? "push-in" : "pullback");
-          dialog.current?.setAttribute("data-shot-progress", String(elapsed < pushAt ? Math.min(1, elapsed / doors) : elapsed < pullAt ? pushProgress : pullProgress));
-          if (elapsed < duration) animation.current = requestAnimationFrame(tick);
-          else animation.current = requestAnimationFrame(() => finish());
-        } catch { finish(); }
-      };
-      animation.current = requestAnimationFrame(tick);
+      try {
+        const elapsed = now - start;
+        const pushProgress = easeRackIntro((elapsed - pushAt) / push);
+        const pullProgress = easeRackIntro((elapsed - pullAt) / pullback);
+        const nextPhase = elapsed < pushAt ? "opening" : elapsed < pullAt ? "push-in" : "pullback";
+        if (phaseRef.current !== nextPhase) changePhase(nextPhase);
+        // Enlarge the illustrated aperture and the live render area in the same frame.
+        if (elapsed >= pushAt) {
+          scene.style.setProperty("--opening-width", `${window.innerWidth * (opening.width + (1 - opening.width) * pushProgress)}px`);
+          scene.style.setProperty("--door-top", `${opening.top * window.innerHeight * (1 - pushProgress)}px`);
+          scene.style.setProperty("--door-height", `${window.innerHeight * (opening.height + (1 - opening.height) * pushProgress)}px`);
+        }
+        paintDoors(easeRackIntro(elapsed / doors));
+        if (driver && driver === intro.driver) driver.paint({ push: pushProgress, pullback: pullProgress });
+        else {
+          // The same aperture can open onto darkness and then reveal the ready homepage.
+          scene.style.setProperty("--ssh-interior-opacity", String(1 - pullProgress));
+        }
+        const opacity = String(1 - easeRackIntro((pushProgress - .72) / .28));
+        if (floor.current) floor.current.style.opacity = opacity;
+        if (frame.current) frame.current.style.opacity = opacity;
+        scene.setAttribute("data-shot", elapsed < pushAt ? "doorway" : nextPhase);
+        scene.setAttribute("data-shot-progress", String(elapsed < pushAt ? Math.min(1, elapsed / doors) : elapsed < pullAt ? pushProgress : pullProgress));
+        if (elapsed < duration) animation.current = requestAnimationFrame(tick);
+        else animation.current = requestAnimationFrame(() => finish());
+      } catch { finish(); }
     };
-    if (intro.driver) startOpening();
-    else {
-      // Loading must never hold the doors shut. Keep the same door movement
-      // and reveal the reserved static rack stage when the live shot is late.
-      // A scene arriving during this fallback must stay in its normal bounds.
-      intro.setActive(false);
-      changePhase("opening");
-      tween(0, 1, RACK_INTRO_TIMING.doors, paintDoors, () => finish());
-    }
+    animation.current = requestAnimationFrame(tick);
   };
   const unlock = () => {
     if (phaseRef.current !== "held") return;
@@ -224,10 +277,15 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
   };
 
   useLayoutEffect(() => {
-    const content = homeRef.current;
-    if (!content) return;
-    if (!dialog.current || getComputedStyle(dialog.current).position !== "fixed") {
-      queueMicrotask(() => finishEvent());
+    const scene = dialog.current;
+    const shell = scene?.parentElement;
+    const content = shell?.querySelector<HTMLElement>("[data-ssh-home]");
+    if (!scene || !shell?.hasAttribute("data-ssh-intro") || !content || location.hash) {
+      queueMicrotask(() => bypassEvent());
+      return;
+    }
+    if (getComputedStyle(scene).position !== "fixed") {
+      queueMicrotask(() => finishEvent(false));
       return; // Stylesheet failure must never lock an otherwise usable page.
     }
     const originalInert = content.inert, originalAria = content.getAttribute("aria-hidden");
@@ -235,6 +293,8 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
     const overscroll = document.documentElement.style.overscrollBehavior;
     const scrollbar = window.innerWidth - document.documentElement.clientWidth;
     content.inert = true; content.setAttribute("aria-hidden", "true");
+    shell.setAttribute("data-ssh-intro", "active");
+    shell.dispatchEvent(new Event("ssh-gate-hydrated"));
     if (scrollbar) document.body.style.paddingRight = `${parseFloat(getComputedStyle(document.body).paddingRight) + scrollbar}px`;
     document.body.style.overflow = "hidden"; document.documentElement.style.overscrollBehavior = "none";
     const cleanup = () => {
@@ -246,8 +306,12 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
     intro.setActive(!reduced());
     if (intro.active) intro.driver?.paint({ push: 0, pullback: 0 });
     restore.current = cleanup;
-    keyButton.current?.focus({ preventScroll: true });
-    return () => { intro.setActive(false); intro.driver?.reset(); cleanup(); restore.current = null; };
+    scene.focus({ preventScroll: true });
+    drawingCleanup.current = startDrawing(scene);
+    return () => {
+      drawingCleanup.current?.(); drawingCleanup.current = null;
+      intro.setActive(false); intro.driver?.reset(); cleanup(); restore.current = null;
+    };
   }, [homeRef, intro]);
 
   const resizeEvent = useEffectEvent(() => {
@@ -259,6 +323,7 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
 
   // Effect events keep accessibility listeners current without reinstalling them.
   useEffect(() => {
+    if (!dialog.current?.parentElement?.hasAttribute("data-ssh-intro")) return;
     const capturedKey = keyButton.current;
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); finishEvent(); }
@@ -326,9 +391,12 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
     }
   };
   const busy = phase !== "floor" && phase !== "held";
+  const preparing = phase === "connecting" || phase === "drawing";
   const preventRepeat = (event: React.KeyboardEvent<HTMLButtonElement>) => { if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault(); };
   const keyPath = "M47 12H57V25H70V33H57V43H66V51H57V62A20 20 0 1 1 47 62Z M44 82a8 8 0 1 0 16 0a8 8 0 1 0-16 0Z";
-  return <div ref={dialog} className="ssh-overlay font-technical font-normal" role="dialog" aria-modal="true" aria-labelledby="ssh-gate-title" aria-describedby="ssh-gate-instruction" data-ssh-gate data-state={phase} data-open-progress="0">
+  return <div ref={dialog} className="ssh-overlay font-technical font-normal" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby="ssh-gate-title" aria-describedby={preparing ? "ssh-gate-loading" : "ssh-gate-instruction"} data-ssh-gate data-state={phase} data-open-progress="0">
+    <div className="ssh-dark-interior" aria-hidden="true" />
+    <div className="ssh-paper" aria-hidden="true" />
     <div ref={frame} className="ssh-frame" aria-hidden="true">
       <div className="ssh-wall-top" /><div className="ssh-wall-left" /><div className="ssh-wall-right" />
       <WallMarks />
@@ -338,7 +406,7 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
       <div ref={doorClip} className="ssh-door-clip" data-gate-door-clip>
         <div ref={leftPanel} className="ssh-panel ssh-panel-left" data-gate-panel="left" aria-hidden="true">
           <DoorLeafDrawing side="left" />
-          <div className="ssh-lock ssh-lock-left">
+          <div className="ssh-lock ssh-lock-left" data-gate-ink="lock">
             <LockBodyDrawing />
             <span ref={latch} className="ssh-latch" data-gate-latch />
             <span ref={keyhole} className="ssh-keyhole" data-gate-keyhole>
@@ -348,7 +416,7 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
         </div>
         <div ref={rightPanel} className="ssh-panel ssh-panel-right" data-gate-panel="right" aria-hidden="true">
           <DoorLeafDrawing side="right" />
-          <div className="ssh-lock ssh-lock-right"><StrikeDrawing /></div>
+          <div className="ssh-lock ssh-lock-right" data-gate-ink="lock"><StrikeDrawing /></div>
         </div>
       </div>
     </div>
@@ -356,11 +424,19 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
       <FloorDrawing />
       <span ref={keyShadow} className="ssh-key-shadow"><KeyShadowDrawing /></span>
     </div>
-    <h2 id="ssh-gate-title" className="ssh-title">SSH KEY GATE</h2>
+    <div className="ssh-drawing-guides" aria-hidden="true" />
+    <div className="ssh-connection" aria-hidden={!preparing}>
+      <ConnectionDrawing />
+      <div id="ssh-gate-loading" className="ssh-connection-status">
+        <p>ESTABLISHING CONNECTION</p>
+        <progress className="ssh-connection-progress" aria-label="Connection readiness" value={0} max={2} />
+      </div>
+    </div>
+    <h2 id="ssh-gate-title" className="ssh-title" data-gate-ink="title">SSH KEY GATE</h2>
     <button ref={unlockButton} type="button" className="ssh-unlock" aria-label="Insert and turn key" aria-describedby="ssh-gate-instruction" aria-disabled={phase !== "held"} tabIndex={phase === "held" ? 0 : -1} data-gate-unlock
       onKeyDown={preventRepeat} onClick={unlock} />
     <div className="ssh-key-clip"><div ref={keyCarrier} className="ssh-key-carrier">
-      <button ref={keyButton} type="button" className="ssh-key" aria-label={phase === "floor" ? "Pick up the key" : "Held key"} aria-describedby="ssh-gate-instruction" aria-disabled={busy} tabIndex={busy ? -1 : 0} data-gate-key
+      <button ref={keyButton} type="button" className="ssh-key" aria-label={preparing ? "Golden key" : phase === "floor" ? "Pick up the key" : "Held key"} aria-describedby="ssh-gate-instruction" aria-disabled={busy} tabIndex={busy ? -1 : 0} data-gate-key
         onKeyDown={preventRepeat}
         onPointerDown={down} onPointerMove={event => move(event)} onPointerUp={event => up(event)} onPointerCancel={event => up(event, true)}
         onLostPointerCapture={event => { if (drag.current?.pointer === event.pointerId) up(event, true); }}
@@ -380,6 +456,6 @@ function GateOverlay({ homeRef, onComplete }: { homeRef: RefObject<HTMLDivElemen
       </button>
     </div></div>
     <p id="ssh-gate-instruction" className="ssh-instruction" aria-live="polite">{phase === "floor" ? "Pick up the key" : phase === "lifting" || phase === "held" ? "Insert the key" : "Connecting…"}</p>
-    <button ref={skip} type="button" className="ssh-skip" onClick={() => finish()}>Skip intro <span aria-hidden="true">↗</span></button>
+    <button ref={skip} type="button" className="ssh-skip" data-gate-skip onClick={() => finish()}>Skip intro <span aria-hidden="true">↗</span></button>
   </div>;
 }

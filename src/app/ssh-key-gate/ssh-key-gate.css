@@ -1,3 +1,9 @@
+.ssh-shell { display: contents; }
+.ssh-shell:not([data-ssh-intro]) > .ssh-overlay { display: none; }
+.ssh-shell[data-ssh-intro="pending"] > .ssh-home { visibility: hidden; }
+.ssh-shell[data-ssh-intro="pending"]::before {
+  content: ""; position: fixed; inset: 0; z-index: 99; background: #fff;
+}
 .ssh-home { width: 100%; min-width: 0; }
 .ssh-overlay {
   --opening-width: min(62vw, 640px, 70vh); --door-top: 19%; --door-height: 58%;
@@ -6,6 +12,52 @@
   position: fixed; inset: 0; z-index: 100; overflow: hidden;
   color: #000; isolation: isolate;
 }
+.ssh-overlay:focus { outline: none; }
+.ssh-paper, .ssh-dark-interior { position: absolute; inset: 0; pointer-events: none; }
+.ssh-paper { background: #fff; }
+.ssh-overlay:is([data-state="opening"], [data-state="push-in"], [data-state="pullback"]) .ssh-paper { visibility: hidden; }
+.ssh-dark-interior { background: #000; opacity: var(--ssh-interior-opacity, 0); }
+.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]):not([data-drawing-done]) [data-gate-ink] {
+  visibility: hidden;
+}
+.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]):not([data-key-flight]) .ssh-key {
+  top: calc(50% - 52px); left: calc(50% - 52px);
+  transform: rotate(-14deg) scale(.46); transform-origin: center;
+}
+.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]):not([data-key-flight]) .ssh-key-object { transform: none; }
+.ssh-overlay[data-state="drawing"][data-key-flight] .ssh-key { transform-origin: center; }
+.ssh-overlay:is([data-state="connecting"], [data-state="drawing"]):not([data-key-flight]) .ssh-key-shadow { opacity: 0; }
+.ssh-connection, .ssh-drawing-guides { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.ssh-overlay:not(:is([data-state="connecting"], [data-state="drawing"])) :is(.ssh-connection, .ssh-drawing-guides) { display: none; }
+.ssh-connection .ssh-connection-drawing {
+  --diagram-size: clamp(134px, 24vw, 188px);
+  position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: var(--diagram-size); height: var(--diagram-size);
+}
+.ssh-connection-status {
+  position: absolute; top: calc(50% + clamp(72px, 13vw, 100px)); left: 0; right: 0;
+  display: grid; justify-items: center; gap: 12px;
+}
+.ssh-connection-status p {
+  margin: 0; font-size: 10px; letter-spacing: .23em; line-height: 1.5; color: rgb(0 0 0 / 65%);
+}
+.ssh-connection-progress {
+  appearance: none; display: block; width: 88px; height: 2px; border: 0; background: #e6e6e6;
+}
+.ssh-connection-progress::-webkit-progress-bar { background: #e6e6e6; }
+.ssh-connection-progress::-webkit-progress-value { background: #F6B94F; transition: width .16s ease-out; }
+.ssh-connection-progress::-moz-progress-bar { background: #F6B94F; }
+.ssh-drawing-guides { z-index: 6; opacity: 0; }
+.ssh-drawing-guides::before, .ssh-drawing-guides::after { content: ""; position: absolute; }
+.ssh-drawing-guides::before {
+  top: calc(var(--door-top) - 42px); bottom: calc(100% - var(--door-bottom) - 40px);
+  left: 50%; border-left: 1px dashed rgb(0 0 0 / 19%);
+}
+.ssh-drawing-guides::after {
+  left: max(12px, calc(var(--opening-side) - 80px)); right: max(12px, calc(var(--opening-side) - 80px));
+  top: 50%; border-top: 1px dashed rgb(0 0 0 / 15%);
+}
+.ssh-guide-orbit { animation: ssh-guide-drift 5s linear infinite; }
+@keyframes ssh-guide-drift { to { stroke-dashoffset: -28; } }
 .ssh-drawing { display: block; width: 100%; height: 100%; }
 .ssh-drawing :is(path, circle, ellipse) { vector-effect: non-scaling-stroke; }
 .ssh-doorway, .ssh-frame-portal {
@@ -86,7 +138,8 @@
   margin: 0; text-align: center; font-size: 13px; line-height: 1.5;
   letter-spacing: .015em; color: rgb(0 0 0 / 75%); pointer-events: none;
 }
-.ssh-overlay:is([data-state="disengaging"], [data-state="opening"], [data-state="push-in"], [data-state="pullback"]) :is(.ssh-title, .ssh-instruction, .ssh-unlock) { visibility: hidden; }
+.ssh-overlay:is([data-state="connecting"], [data-state="drawing"], [data-state="disengaging"], [data-state="opening"], [data-state="push-in"], [data-state="pullback"]) :is(.ssh-instruction, .ssh-unlock) { visibility: hidden; }
+.ssh-overlay:is([data-state="disengaging"], [data-state="opening"], [data-state="push-in"], [data-state="pullback"]) .ssh-title { visibility: hidden; }
 .ssh-skip {
   position: absolute; top: max(22px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); z-index: 10;
   min-height: 44px; padding: 10px 12px; border: 0; background: #fff;
@@ -115,16 +168,22 @@
   .ssh-instruction { top: auto; bottom: 7px; }
   .ssh-title { top: calc(var(--door-top) - 53px); }
 }
-@media (prefers-reduced-motion: reduce) { .ssh-panel, .ssh-key { will-change: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  .ssh-panel, .ssh-key { will-change: auto; }
+  .ssh-guide-orbit { animation: none; }
+  .ssh-connection-progress::-webkit-progress-value { transition: none; }
+}
 
 .ssh-home [data-ssh-focus]:focus { outline: none; }
 
 /* Real render dimensions, never a CSS-scaled canvas. The original grid cell
    stays in place while this same live renderer moves back into its bounds. */
 .ssh-home[data-rack-intro] { overflow: clip; }
+.ssh-home[data-rack-intro] :is(.rack-render-area, main > :first-child) {
+  background: color-mix(in srgb, #000, var(--hero-background) calc(var(--rack-intro-ui, 0) * 100%));
+}
 .ssh-home[data-rack-intro] .rack-render-area {
   position: fixed; right: auto; bottom: auto; z-index: 30;
-  background: var(--hero-background);
 }
 .ssh-home[data-rack-intro] > header,
 .ssh-home[data-rack-intro] .hero-intro,

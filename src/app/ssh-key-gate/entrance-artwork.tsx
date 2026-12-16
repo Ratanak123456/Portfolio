@@ -37,14 +37,16 @@ export function DoorLeafDrawing({ side }: { side: "left" | "right" }) {
   return <Drawing viewBox="0 0 500 1000" className="ssh-leaf-drawing">
     <Hatching id={id} />
     <path d="M0 0H500V1000H0Z" fill="#fff" />
-    <Pencil d="M2 3 498 2 499 998 1 999Z M10 7l-1 983M491 8l1 981" opacity={.45} />
-    <Recess y={55} height={552} id={id} />
-    <Recess y={674} height={264} id={id} />
-    <g stroke="#000" strokeOpacity=".21" strokeWidth=".5" fill="none" strokeLinecap="round">
-      <path d={`M${108+offset} 116q-4 91 0 167t-1 133m4-200q3 47 0 92M${319-offset} 158q5 65 1 109t2 105m-5-43q-1 43 1 68M${207+offset} 432q-3 29 0 82m4-35 0 45`} />
-      <path d={`M${130+offset} 726q-3 40 0 85m5-64-1 51M${350-offset} 758q4 34 0 74M26 123q-4 65 0 123m0 147q2 49 0 84M475 647q3 49 0 103M181 637q80-3 156 0`} />
+    <g data-gate-ink="leaf"><Pencil d="M2 3 498 2 499 998 1 999Z M10 7l-1 983M491 8l1 981" opacity={.45} /></g>
+    <g data-gate-ink="detail">
+      <Recess y={55} height={552} id={id} />
+      <Recess y={674} height={264} id={id} />
+      <g stroke="#000" strokeOpacity=".21" strokeWidth=".5" fill="none" strokeLinecap="round">
+        <path d={`M${108+offset} 116q-4 91 0 167t-1 133m4-200q3 47 0 92M${319-offset} 158q5 65 1 109t2 105m-5-43q-1 43 1 68M${207+offset} 432q-3 29 0 82m4-35 0 45`} />
+        <path d={`M${130+offset} 726q-3 40 0 85m5-64-1 51M${350-offset} 758q4 34 0 74M26 123q-4 65 0 123m0 147q2 49 0 84M475 647q3 49 0 103M181 637q80-3 156 0`} />
+      </g>
+      <Pencil d="M499 8q-1 234 0 449t0 539" opacity={.6} width={.7} />
     </g>
-    <Pencil d="M499 8q-1 234 0 449t0 539" opacity={.6} width={.7} />
   </Drawing>;
 }
 export function FrameDrawing() {
@@ -52,30 +54,38 @@ export function FrameDrawing() {
     <Hatching id="ssh-frame-hatch" />
     {/* Everything is outside the opening. The inner hole is transparent. */}
     <path d="M-73-91H1073V1044H-73Z M0 0V1000H1000V0Z" fill="#fff" fillRule="evenodd" />
-    <path d="M-48-64H1048V-31H-25V1010H-48Z M1000-1H1026V1012H1000Z" fill="url(#ssh-frame-hatch)" />
-    <path d="M-17-17H1018V0H0V1001H-17Z" fill="url(#ssh-frame-hatch)" />
-    <g stroke="#000" strokeWidth=".65" strokeOpacity=".25" strokeLinecap="round">
-      {Array.from({ length: 43 }, (_, i) => {
-        const y = i * 23 + (i % 3) * 2;
-        return <path key={i} d={`M${-15 + i % 3} ${y + 13}l${11 + i % 4}-${12 + i % 5}`} />;
-      })}
+    <g data-gate-ink="detail">
+      <path d="M-48-64H1048V-31H-25V1010H-48Z M1000-1H1026V1012H1000Z" fill="url(#ssh-frame-hatch)" />
+      <path d="M-17-17H1018V0H0V1001H-17Z" fill="url(#ssh-frame-hatch)" />
+      <g stroke="#000" strokeWidth=".65" strokeOpacity=".25" strokeLinecap="round">
+        {Array.from({ length: 43 }, (_, i) => {
+          const y = i * 23 + (i % 3) * 2;
+          return <path key={i} d={`M${-15 + i % 3} ${y + 13}l${11 + i % 4}-${12 + i % 5}`} />;
+        })}
+      </g>
+      <path d="M1054-70h18v1112h-15Z M-57 1023H1072V1046H-57Z" fill="url(#ssh-frame-hatch)" opacity=".66" />
     </g>
-    <path d="M1054-70h18v1112h-15Z M-57 1023H1072V1046H-57Z" fill="url(#ssh-frame-hatch)" opacity=".66" />
-    <Pencil d="M-73 1037-72-91Q494-93 1072-90L1073 1043M-61 1022-60-78H1060L1061 1028" opacity={.64} />
-    <Pencil d="M-49 1009-48-64H1048L1049 1016M-26 1007-25-32Q484-34 1025-31L1026 1012" opacity={.72} />
-    <Pencil d="M-14 1001-16-17H1016V1004M0 998 0 0Q492-1 1000 0V1000" opacity={.85} width={.9} />
-    <Pencil d="M-71-91-48-64-25-32 0 0M1072-90l-24 26-23 33-25 31M-72 1040l47-31 25-9M1072 1041l-46-29-26-12" opacity={.48} />
-    <Pencil d="M-55 12q-3 103 0 221m-4-158q2 46 0 91M1041 72q-4 101-1 198m-2 254q3 65 0 137M1037 701q4 61 1 122M130-51q152-4 265-1m69 1 157-1M715-51q95 2 166-1" opacity={.2} width={.5} />
-    {/* Threshold: back edge, sloping tread, front lip and grounded hatching. */}
-    <path d="M0 1000H1000L1041 1036H-41Z" fill="#fff" />
-    <path d="M-41 1036H1041V1048H-41Z" fill="url(#ssh-frame-hatch)" />
-    <Pencil d="M0 1000q505 2 1000 0l41 36q-546-2-1082 0ZM-41 1048H1042M-19 1024q504-2 1039 0" opacity={.62} />
-    <Pencil d="M72 1011q172-3 340 0m160 4q199-4 358-1" opacity={.2} width={.55} />
+    <g data-gate-ink="outer-frame">
+      <Pencil d="M-73 1037-72-91Q494-93 1072-90L1073 1043M-61 1022-60-78H1060L1061 1028" opacity={.64} />
+    </g>
+    <g data-gate-ink="inner-frame">
+      <Pencil d="M-49 1009-48-64H1048L1049 1016M-26 1007-25-32Q484-34 1025-31L1026 1012" opacity={.72} />
+      <Pencil d="M-14 1001-16-17H1016V1004M0 998 0 0Q492-1 1000 0V1000" opacity={.85} width={.9} />
+    </g>
+    <g data-gate-ink="environment">
+      <Pencil d="M-71-91-48-64-25-32 0 0M1072-90l-24 26-23 33-25 31M-72 1040l47-31 25-9M1072 1041l-46-29-26-12" opacity={.48} />
+      <Pencil d="M-55 12q-3 103 0 221m-4-158q2 46 0 91M1041 72q-4 101-1 198m-2 254q3 65 0 137M1037 701q4 61 1 122M130-51q152-4 265-1m69 1 157-1M715-51q95 2 166-1" opacity={.2} width={.5} />
+      {/* Threshold: back edge, sloping tread, front lip and grounded hatching. */}
+      <path d="M0 1000H1000L1041 1036H-41Z" fill="#fff" />
+      <path d="M-41 1036H1041V1048H-41Z" fill="url(#ssh-frame-hatch)" />
+      <Pencil d="M0 1000q505 2 1000 0l41 36q-546-2-1082 0ZM-41 1048H1042M-19 1024q504-2 1039 0" opacity={.62} />
+      <Pencil d="M72 1011q172-3 340 0m160 4q199-4 358-1" opacity={.2} width={.55} />
+    </g>
   </Drawing>;
 }
 export function WallMarks() {
   return <Drawing viewBox="0 0 1000 1000" className="ssh-wall-marks">
-    <g stroke="#000" strokeWidth=".5" strokeOpacity=".12" strokeLinecap="round">
+    <g data-gate-ink="environment" stroke="#000" strokeWidth=".5" strokeOpacity=".12" strokeLinecap="round">
       <path d="m91 303 18-22m-11 28 23-28m-19 36 14-17M840 221l18-22m-8 30 18-21M144 658l20-22m-13 30 20-23M830 697l25-26m-17 32 28-30m-17 36 20-23" />
       <path d="m152 201 7-2m-54 354 10 1m745-192 6-1m-3 213 10 1M272 115l17 1m377-10 11-1" strokeOpacity=".09" />
     </g>
@@ -83,11 +93,26 @@ export function WallMarks() {
 }
 export function FloorDrawing() {
   return <Drawing viewBox="0 0 1000 1000" className="ssh-floor-drawing">
-    <Pencil d="M284 0Q156 450-24 1000M429 0Q395 415 331 1000M574 0q50 459 145 1000M718 0q156 455 324 1000" opacity={.22} width={.65} />
-    <Pencil d="M0 347q464-5 1000 1M0 864q467 4 1000-2" opacity={.15} width={.55} />
-    <g stroke="#000" strokeWidth=".5" strokeOpacity=".12" fill="none" strokeLinecap="round">
+    <g data-gate-ink="floor">
+      <Pencil d="M284 0Q156 450-24 1000M429 0Q395 415 331 1000M574 0q50 459 145 1000M718 0q156 455 324 1000" opacity={.22} width={.65} />
+      <Pencil d="M0 347q464-5 1000 1M0 864q467 4 1000-2" opacity={.15} width={.55} />
+    </g>
+    <g data-gate-ink="environment" stroke="#000" strokeWidth=".5" strokeOpacity=".12" fill="none" strokeLinecap="round">
       <path d="m52 668 25-54m-12 59 29-66m723-344 20 40m-11-54 25 47M219 467l-14 39m-2 26-18 47M790 732l22 52m-12-54 31 76M464 211l-2 71m5-43-1 41" />
       <path d="M277 63q213 4 460-1m-422 11q164 5 370 0m-353 11q164 3 329 0m-314 9h302" strokeOpacity=".19" />
+    </g>
+  </Drawing>;
+}
+
+export function ConnectionDrawing() {
+  return <Drawing viewBox="0 0 200 200" className="ssh-connection-drawing">
+    <g stroke="#000" strokeWidth=".62">
+      <circle cx="100" cy="100" r="62" strokeOpacity=".29" />
+      <circle cx="100" cy="100" r="77" strokeOpacity=".19" />
+      <circle className="ssh-guide-orbit" cx="100" cy="100" r="69" strokeDasharray="2 5" strokeOpacity=".38" />
+      <path d="M10 100h78m24 0h78M100 10v77m0 26v77" strokeOpacity=".32" />
+      <path d="M23 95v10m154-10v10M95 23h10m-10 154h10M43 43l9 9m96 96 9 9M43 157l9-9m96-96 9-9" strokeOpacity=".36" />
+      <path d="M90 100h20m-10-10v20" strokeOpacity=".16" />
     </g>
   </Drawing>;
 }
