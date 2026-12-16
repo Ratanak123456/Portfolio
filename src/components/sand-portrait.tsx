@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import {
   assembleParticles, assemblyDuration, generatePortraitParticles, moveParticles, portraitHeight,
-  portraitWidth, settleParticles, type PortraitParticles, type PortraitPointer,
+  portraitWidth, settleParticles, type PortraitParticles, type PortraitPointer, type PortraitViewport,
 } from "./portrait-composition";
 import type { PortraitRenderer } from "./portrait-renderer";
 import "./sand-portrait.css";
@@ -26,16 +26,17 @@ export function SandPortrait() {
     const coarsePointer = matchMedia("(pointer: coarse)").matches;
     const cores = navigator.hardwareConcurrency || 4;
     const budget = coarsePointer ? (cores <= 4 ? 46000 : 60000) : (cores <= 4 ? 73000 : 100000);
-    const pointer: PortraitPointer = { x: 0, y: 0, strength: 0 };
+    const pointer: PortraitPointer = { x: 0, y: 0, startX: 0, startY: 0, velocityX: 0, velocityY: 0, strength: 0 };
     let pointerId: number | null = null;
+    let lastPointerTime = -Infinity;
+    let lastPointerStamp = -Infinity;
+    let pointerUpdated = false;
     let renderer: PortraitRenderer | null = null;
     let createFallback: typeof import("./portrait-renderer").createCanvasPortrait;
     let particles: PortraitParticles | null = null;
     let count = budget;
     let maxDpr = cores <= 4 ? 1.35 : 1.75;
-    let width = 0;
-    let height = 0;
-    let dpr = 0;
+    let viewport: PortraitViewport | null = null;
     let slowFrames = 0;
     let darkPaper = false;
     let frame = 0;
@@ -56,8 +57,18 @@ export function SandPortrait() {
     function paint(time: number) {
       frame = 0;
       if (!renderer || !particles || document.hidden) return;
-      const delta = lastTime ? (time - lastTime) / 1000 : 0;
+      const delta = lastTime ? (time - lastTime) / 1000 : moving && elapsed >= assemblyDuration ? 1 / 60 : 0;
       lastTime = time;
+      const dt = Math.min(.05, delta);
+      if (!pointerUpdated && pointer.strength > 0 && time - lastPointerTime > 24) {
+        const idle = Math.min(dt, (time - lastPointerTime - 24) / 1000);
+        const decay = Math.exp(-13 * idle);
+        pointer.strength *= decay;
+        pointer.velocityX *= decay;
+        pointer.velocityY *= decay;
+        if (pointer.strength < .006) pointer.strength = 0;
+      }
+      pointerUpdated = false;
 
       if (motion.matches) {
         settleParticles(particles, count);
@@ -77,10 +88,12 @@ export function SandPortrait() {
           }
         }
         moving = pointer.strength > 0;
-      } else if (visible && entered && moving && delta > 0) {
-        moving = moveParticles(particles, pointer, Math.min(.032, delta), count);
+      } else if (visible && entered && moving && dt > 0 && viewport) {
+        moving = moveParticles(particles, pointer, viewport, dt, time / 1000, count) || pointer.strength > 0;
       }
 
+      pointer.startX = pointer.x;
+      pointer.startY = pointer.y;
       renderer.draw(count, darkPaper);
       dirty = false;
       if (visible && entered && !motion.matches && (elapsed < assemblyDuration || moving)) schedule();
@@ -89,14 +102,18 @@ export function SandPortrait() {
 
     function resize() {
       if (!figure || !renderer) return;
-      const nextWidth = figure.clientWidth;
-      const nextHeight = figure.clientHeight;
-      const nextDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-      if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height && nextDpr === dpr)) return;
-      width = nextWidth;
-      height = nextHeight;
-      dpr = nextDpr;
-      renderer.resize(width, height, dpr);
+      const width = figure.clientWidth;
+      const height = figure.clientHeight;
+      if (!width || !height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      const sideRoom = (document.documentElement.clientWidth - width) / 2;
+      const paddingX = Math.max(0, Math.min(184, Math.floor(sideRoom)));
+      const paddingY = Math.min(184, Math.round(width * .36));
+      if (width === viewport?.width && height === viewport.height && dpr === viewport.dpr && paddingX === viewport.paddingX) return;
+      viewport = { width, height, paddingX, paddingY, dpr };
+      figure.style.setProperty("--sand-padding-x", `${paddingX}px`);
+      figure.style.setProperty("--sand-padding-y", `${paddingY}px`);
+      renderer.resize(viewport);
       dirty = true;
       schedule();
     }
@@ -108,7 +125,7 @@ export function SandPortrait() {
       if (!renderer) return;
       count = Math.min(count, coarsePointer ? 35000 : 47000);
       maxDpr = Math.min(maxDpr, 1.4);
-      width = 0;
+      viewport = null;
       webgl.hidden = true;
       fallback.hidden = false;
       resize();
@@ -145,10 +162,32 @@ export function SandPortrait() {
         release(event);
         return;
       }
+      const nextX = x * portraitWidth;
+      const nextY = y * portraitHeight;
+      const now = performance.now();
+      const elapsedSincePointer = (event.timeStamp - lastPointerStamp) / 1000;
+      const continuing = event.pointerId === pointerId && elapsedSincePointer < .12;
+      if (continuing) {
+        const interval = Math.max(.006, elapsedSincePointer);
+        const vx = (nextX - pointer.x) / interval;
+        const vy = (nextY - pointer.y) / interval;
+        const speed = Math.hypot(vx, vy);
+        const limit = Math.min(1, 2600 * portraitWidth / (rect.width * Math.max(1, speed)));
+        const blend = 1 - Math.exp(-interval / .027);
+        pointer.velocityX += (vx * limit - pointer.velocityX) * blend;
+        pointer.velocityY += (vy * limit - pointer.velocityY) * blend;
+      } else {
+        pointer.startX = nextX;
+        pointer.startY = nextY;
+        pointer.velocityX = pointer.velocityY = 0;
+      }
       pointerId = event.pointerId;
-      pointer.x = x * portraitWidth;
-      pointer.y = y * portraitHeight;
-      pointer.strength = event.pointerType === "touch" ? .85 : 1;
+      pointer.x = nextX;
+      pointer.y = nextY;
+      lastPointerTime = now;
+      lastPointerStamp = event.timeStamp;
+      pointerUpdated = true;
+      pointer.strength = event.pointerType === "touch" ? .78 : (continuing ? 1 : .44);
       moving = true;
       schedule();
     }
@@ -156,12 +195,17 @@ export function SandPortrait() {
     function clearPointer() {
       moving ||= pointer.strength > 0;
       pointerId = null;
+      lastPointerTime = -Infinity;
+      lastPointerStamp = -Infinity;
+      pointerUpdated = false;
       pointer.strength = 0;
+      pointer.velocityX = pointer.velocityY = 0;
     }
 
     function release(event: PointerEvent) {
       if (event.pointerId !== pointerId || (event.type === "pointerup" && event.pointerType === "mouse")) return;
-      clearPointer();
+      pointerId = null;
+      lastPointerTime = -Infinity;
       schedule();
     }
 

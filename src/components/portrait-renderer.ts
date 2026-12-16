@@ -2,11 +2,11 @@ import {
   BufferAttribute, BufferGeometry, DynamicDrawUsage, OrthographicCamera, Points,
   Scene, ShaderMaterial, WebGLRenderer,
 } from "three";
-import { portraitHeight, portraitWidth, type PortraitParticles } from "./portrait-composition";
+import { portraitHeight, portraitWidth, type PortraitParticles, type PortraitViewport } from "./portrait-composition";
 
 export type PortraitRenderer = {
   kind: "webgl" | "canvas";
-  resize(width: number, height: number, dpr: number): void;
+  resize(viewport: PortraitViewport): void;
   draw(count: number, darkPaper: boolean): void;
   dispose(): void;
 };
@@ -71,9 +71,14 @@ export function createWebGLPortrait(canvas: HTMLCanvasElement, particles: Portra
 
   return {
     kind: "webgl",
-    resize(width, height, dpr) {
+    resize({ width, height, paddingX, paddingY, dpr }) {
+      camera.left = -paddingX * portraitWidth / width;
+      camera.right = portraitWidth - camera.left;
+      camera.top = -paddingY * portraitHeight / height;
+      camera.bottom = portraitHeight - camera.top;
+      camera.updateProjectionMatrix();
       renderer.setPixelRatio(dpr);
-      renderer.setSize(width, height, false);
+      renderer.setSize(width + 2 * paddingX, height + 2 * paddingY, false);
       uniforms.pointScale.value = width / portraitWidth * dpr;
     },
     draw(count, darkPaper) {
@@ -98,27 +103,31 @@ export function createCanvasPortrait(canvas: HTMLCanvasElement, particles: Portr
   if (!ctx) return null;
 
   let frame: ImageData | null = null;
+  let insetX = 0;
+  let insetY = 0;
 
   return {
     kind: "canvas",
-    resize(width, height, dpr) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+    resize({ width, height, paddingX, paddingY, dpr }) {
+      insetX = Math.round(paddingX * dpr);
+      insetY = Math.round(paddingY * dpr);
+      canvas.width = Math.round(width * dpr) + 2 * insetX;
+      canvas.height = Math.round(height * dpr) + 2 * insetY;
       frame = ctx.createImageData(canvas.width, canvas.height);
     },
     draw(count, darkPaper) {
       if (!frame) return;
       const { data, width, height } = frame;
       const { position, grain } = particles;
-      const scaleX = width / portraitWidth;
-      const scaleY = height / portraitHeight;
+      const scaleX = (width - 2 * insetX) / portraitWidth;
+      const scaleY = (height - 2 * insetY) / portraitHeight;
       const scale = grainScale(particles.count, count) * scaleX * .5;
       data.fill(0);
 
       // Rasterize the few subpixels each grain covers into one reusable buffer.
       for (let i = 0; i < count; i++) {
-        const x = position[i * 3] * scaleX - .5;
-        const y = position[i * 3 + 1] * scaleY - .5;
+        const x = insetX + position[i * 3] * scaleX - .5;
+        const y = insetY + position[i * 3 + 1] * scaleY - .5;
         const extent = grain[i * 4] * scale + .45;
         const tone = grain[i * 4 + 1];
         const opacity = grain[i * 4 + 3];

@@ -16,7 +16,17 @@ export type PortraitParticles = {
   travel: Float32Array;
 };
 
-export type PortraitPointer = { x: number; y: number; strength: number };
+export type PortraitPointer = {
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  velocityX: number;
+  velocityY: number;
+  strength: number;
+};
+
+export type PortraitViewport = { width: number; height: number; paddingX: number; paddingY: number; dpr: number };
 
 function seededRandom() {
   let seed = 53721;
@@ -180,10 +190,42 @@ export function assembleParticles(particles: PortraitParticles, time: number, co
   }
 }
 
-export function moveParticles(particles: PortraitParticles, pointer: PortraitPointer, dt: number, count: number) {
+export function moveParticles(
+  particles: PortraitParticles, pointer: PortraitPointer, viewport: PortraitViewport, dt: number, time: number, count: number,
+) {
   const { position, target, velocity, grain } = particles;
-  const radius = 46;
-  const damping = Math.exp(-21 * dt);
+  const scale = viewport.width / portraitWidth;
+  const scaleY = viewport.height / portraitHeight;
+  const pointerSpeed = Math.hypot(pointer.velocityX, pointer.velocityY) * scale;
+  const speed = clampUnit(pointerSpeed / 1500);
+  const radius = Math.min(85 + speed * 43, viewport.width * .29) / scale;
+  const radiusSquared = radius * radius;
+  const pathX = pointer.x - pointer.startX;
+  const pathY = pointer.y - pointer.startY;
+  const pathLength = Math.hypot(pathX, pathY);
+  const pathFraction = Math.min(1, radius * 1.5 / Math.max(1, pathLength));
+  const sweepX = pathX * pathFraction;
+  const sweepY = pathY * pathFraction;
+  const sweepStartX = pointer.x - sweepX;
+  const sweepStartY = pointer.y - sweepY;
+  const inverseSweepLength = 1 / Math.max(.001, sweepX * sweepX + sweepY * sweepY);
+  const sweepLeft = Math.min(sweepStartX, pointer.x) - radius;
+  const sweepRight = Math.max(sweepStartX, pointer.x) + radius;
+  const sweepTop = Math.min(sweepStartY, pointer.y) - radius;
+  const sweepBottom = Math.max(sweepStartY, pointer.y) + radius;
+  const radial = pointer.strength * (1400 + speed ** 1.35 * 16400) / scale;
+  const wind = pointer.strength * (1.15 + speed * 2.7) * Math.min(1, 1800 / Math.max(1, pointerSpeed));
+  const left = -viewport.paddingX / scale;
+  const right = portraitWidth - left;
+  const top = -viewport.paddingY / scaleY;
+  const bottom = portraitHeight - top;
+  const edgeWidth = 64 / scale;
+  const throwLimit = Math.min(180, viewport.width * .33);
+  const springFrequency = 7.4;
+  const spring = springFrequency * springFrequency;
+  const damping = Math.exp(-springFrequency * dt);
+  const snapDistance = .045 / scale;
+  const snapSpeed = .35 / scale;
   let moving = false;
 
   for (let i = 0; i < count; i++) {
@@ -191,42 +233,67 @@ export function moveParticles(particles: PortraitParticles, pointer: PortraitPoi
     const pair = i * 2;
     const x = position[item];
     const y = position[item + 1];
-    const dx = target[pair] - x;
-    const dy = target[pair + 1] - y;
     const vx = velocity[pair];
     const vy = velocity[pair + 1];
-    const px = x - pointer.x;
-    const py = y - pointer.y;
-    const distanceSquared = px * px + py * py;
-    const disturbed = pointer.strength > 0 && distanceSquared < radius * radius;
+    const originX = target[pair];
+    const originY = target[pair + 1];
+    const dx = x - originX;
+    const dy = y - originY;
+    let forceX = 0;
+    let forceY = 0;
+    if (pointer.strength > 0 && x > sweepLeft && x < sweepRight && y > sweepTop && y < sweepBottom) {
+      // Sweep the brush between frames so a fast pointer can still catch the grains along its path.
+      const fraction = clampUnit(((x - sweepStartX) * sweepX + (y - sweepStartY) * sweepY) * inverseSweepLength);
+      const px = x - sweepStartX - fraction * sweepX;
+      const py = y - sweepStartY - fraction * sweepY;
+      const distanceSquared = px * px + py * py;
+      if (distanceSquared < radiusSquared) {
+        const seed = grain[i * 4 + 2];
+        const distance = Math.max(2, Math.sqrt(distanceSquared));
+        const falloff = 1 - distance / radius;
+        const drive = radial * falloff * falloff * (.64 + seed * .78) / distance;
+        const drift = (seed - .5) * 1.22 + Math.sin(time * 9 + seed * 29) * .22;
+        const carry = wind * falloff * (.42 + seed * .76);
+        forceX = (px - py * drift + 1.5 * drift) * drive + pointer.velocityX * carry;
+        forceY = (py + px * drift - 1.5 * drift) * drive + pointer.velocityY * carry;
 
-    if (!disturbed && Math.abs(dx) + Math.abs(dy) < .055 && Math.abs(vx) + Math.abs(vy) < .48) {
-      position[item] = target[pair];
-      position[item + 1] = target[pair + 1];
-      velocity[pair] = velocity[pair + 1] = 0;
+        // Taper outward gusts near the padded edges, accounting for existing momentum.
+        const aheadX = x + vx * .09;
+        const aheadY = y + vy * .09;
+        forceX *= clampUnit((forceX < 0 ? aheadX - left : right - aheadX) / edgeWidth);
+        forceY *= clampUnit((forceY < 0 ? aheadY - top : bottom - aheadY) / edgeWidth);
+        const travelX = aheadX - originX;
+        const travelY = aheadY - originY;
+        if (forceX * travelX + forceY * travelY > 0) {
+          const room = throwLimit - Math.hypot(travelX, travelY) * scale;
+          const remainingForce = smoothUnit(room / 60);
+          forceX *= remainingForce;
+          forceY *= remainingForce;
+        }
+      }
+    }
+
+    if (forceX === 0 && forceY === 0 && Math.abs(dx) + Math.abs(dy) < snapDistance && Math.abs(vx) + Math.abs(vy) < snapSpeed) {
+      if (dx !== 0 || dy !== 0 || vx !== 0 || vy !== 0) {
+        position[item] = originX;
+        position[item + 1] = originY;
+        velocity[pair] = velocity[pair + 1] = 0;
+      }
       continue;
     }
 
-    const seed = grain[i * 4 + 2];
-    const spring = 155 + seed * 36;
-    let ax = dx * spring;
-    let ay = dy * spring;
-    if (disturbed) {
-      const distance = Math.max(2, Math.sqrt(distanceSquared));
-      const falloff = 1 - distance / radius;
-      const force = falloff * falloff * (810 + seed * 470) * pointer.strength / distance;
-      const drift = (seed - .5) * .48;
-      ax += (px - py * drift + drift) * force;
-      ay += (py + px * drift - drift) * force;
-    }
-
-    const nextX = (vx + ax * dt) * damping;
-    const nextY = (vy + ay * dt) * damping;
-    velocity[pair] = nextX;
-    velocity[pair + 1] = nextY;
-    position[item] = x + nextX * dt;
-    position[item + 1] = y + nextY * dt;
-    moving ||= !disturbed || Math.abs(nextX) + Math.abs(nextY) > .48;
+    // Integrate a critically damped spring over the frame under the current wind force.
+    const offsetX = forceX / spring;
+    const offsetY = forceY / spring;
+    const displacedX = dx - offsetX;
+    const displacedY = dy - offsetY;
+    const momentumX = vx + springFrequency * displacedX;
+    const momentumY = vy + springFrequency * displacedY;
+    position[item] = originX + offsetX + (displacedX + momentumX * dt) * damping;
+    position[item + 1] = originY + offsetY + (displacedY + momentumY * dt) * damping;
+    velocity[pair] = (vx - springFrequency * momentumX * dt) * damping;
+    velocity[pair + 1] = (vy - springFrequency * momentumY * dt) * damping;
+    moving = true;
   }
 
   return moving;
