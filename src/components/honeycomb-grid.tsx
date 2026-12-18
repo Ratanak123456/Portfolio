@@ -10,42 +10,31 @@ const halfRootThree = Math.sqrt(3) / 2;
 const entrance = { opacity: 0, y: 9, scale: .96 };
 
 function measureHoneycomb(width: number, count: number) {
-  const cellWidth = Math.min(width, 112, Math.max(80, 68 + width * .04));
-  const cellHeight = cellWidth / halfRootThree;
   const gap = width < 480 ? 5 : 6;
-  const pitch = cellWidth + gap;
-  // Each diagonal neighbor is half a pitch away horizontally and one row away vertically.
-  const rowPitch = pitch * halfRootThree;
-  const columns = Math.max(1, Math.min(count, Math.floor((width + gap) / pitch)));
-  const staggered = columns > 1;
-  let rowCount = 1;
-  while (rowCount * columns - (staggered ? Math.floor(rowCount / 2) : 0) < count) rowCount++;
-
-  const shortFirstCapacity = rowCount * columns - Math.ceil(rowCount / 2);
-  const shortFirst = staggered && shortFirstCapacity >= count;
-  const rows = Array.from({ length: rowCount }, (_, row) => {
-    const inset = staggered ? (row + Number(shortFirst)) % 2 : 0;
-    return { length: columns - inset, offset: inset / 2 };
-  });
-
-  // Trim the outer rows first, alternating top/bottom and left/right. Trimming
-  // always removes a whole lattice position, so diagonal neighbors still align.
-  let excess = rows.reduce((total, row) => total + row.length, 0) - count;
-  for (let edge = 0; excess > 0; edge++) {
-    const depth = Math.floor(edge / 2) % rowCount;
-    const fromTop = edge % 2 === 0;
-    const row = rows[fromTop ? depth : rowCount - depth - 1];
-    if (row.length === 1) continue;
-    row.length--;
-    if (fromTop) row.offset++;
-    excess--;
+  const capacity = Math.floor((width + gap) / (80 + gap));
+  // Odd row counts mirror the outer rows. For 22 tiles the exact fits
+  // alternate 7/8, 4/5 or 2/3, starting and ending with the shorter row.
+  let rows = Array<number>(count).fill(1);
+  for (let n = 3; n <= count; n += 2) {
+    const short = (count - Math.floor(n / 2)) / n;
+    if (Number.isInteger(short) && short + 1 <= capacity) {
+      rows = Array.from({ length: n }, (_, row) => short + row % 2);
+      break;
+    }
   }
 
-  const height = (rowCount - 1) * rowPitch + cellHeight;
+  const columns = Math.max(...rows);
+  const cellWidth = Math.min(112, (width - (columns - 1) * gap) / columns, Math.max(80, 68 + width * .04));
+  const cellHeight = cellWidth / halfRootThree;
+  const pitch = cellWidth + gap;
+  const rowPitch = columns === 1 ? cellHeight + gap : pitch * halfRootThree;
+  const height = (rows.length - 1) * rowPitch + cellHeight;
   const tooltipWidth = Math.min(226, width);
-  const points = rows.flatMap(({ length, offset }, row) =>
-    Array.from({ length }, (_, column) => {
-      const x = (width - (columns - 1) * pitch) / 2 + (column + offset) * pitch;
+  const points = rows.flatMap((length, row) => {
+    const rowWidth = length * cellWidth + (length - 1) * gap;
+    const start = (width - rowWidth) / 2;
+    return Array.from({ length }, (_, column) => {
+      const x = start + column * pitch + cellWidth / 2;
       const y = row * rowPitch + cellHeight / 2;
       const tooltipX = gsap.utils.clamp(tooltipWidth / 2, width - tooltipWidth / 2, x);
       const style = {
@@ -54,8 +43,8 @@ function measureHoneycomb(width: number, count: number) {
         "--hex-tooltip-offset": `${tooltipX - x}px`,
       } as CSSProperties;
       return { x, y, style };
-    }),
-  );
+    });
+  });
   return { cellWidth, cellHeight, height, tooltipWidth, points };
 }
 

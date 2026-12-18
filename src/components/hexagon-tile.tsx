@@ -32,7 +32,7 @@ export const HexagonTile = memo(function HexagonTile({
               <path d="M2.4 41V26.4L43.30127 2.77 84.20254 26.4V41" vectorEffect="non-scaling-stroke" />
             </svg>
             <span className="honeycomb-content">
-              <span className="honeycomb-logo" data-invert-in-dark={name === "GitHub" || name === "Next.js" || undefined} aria-hidden="true">
+              <span className="honeycomb-logo" data-invert-in-dark={name === "Next.js" || undefined} aria-hidden="true">
                 <Image className="honeycomb-logo-neutral" src={`/tech/${logo}`} alt="" fill sizes="30px" unoptimized />
                 <Image className="honeycomb-logo-color" src={`/tech/${logo}`} alt="" fill sizes="30px" unoptimized />
               </span>
