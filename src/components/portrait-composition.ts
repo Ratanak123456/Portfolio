@@ -167,9 +167,9 @@ export function generatePortraitParticles(image: HTMLImageElement, budget: numbe
   return { count, position, target, scatter, velocity, grain, travel };
 }
 
-export function settleParticles(particles: PortraitParticles, count: number) {
+export function settleParticles(particles: PortraitParticles, count: number, start = 0) {
   const { position, target, velocity } = particles;
-  for (let i = 0; i < count; i++) {
+  for (let i = start; i < count; i++) {
     position[i * 3] = target[i * 2];
     position[i * 3 + 1] = target[i * 2 + 1];
     velocity[i * 2] = velocity[i * 2 + 1] = 0;

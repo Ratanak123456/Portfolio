@@ -1,5 +1,6 @@
 "use client";
 
+import { graphics, profiles, subscribeGraphics } from "./graphics";
 import { useEffect, useRef } from "react";
 import {
   assembleParticles, assemblyDuration, generatePortraitParticles, moveParticles, portraitHeight,
@@ -37,26 +38,25 @@ export function SandPortrait() {
     let count = budget;
     let maxDpr = cores <= 4 ? 1.35 : 1.75;
     let viewport: PortraitViewport | null = null;
-    let slowFrames = 0;
+    const stationary = () => motion.matches || graphics() === profiles.Minimal;
     let darkPaper = false;
     let frame = 0;
     let lastTime = 0;
     let elapsed = 0;
     let moving = false;
-    let dirty = false;
     let disposed = false;
     let visible = typeof IntersectionObserver === "undefined";
     let entered = visible;
 
     function schedule() {
-      if (!frame && renderer && !document.hidden && (visible || dirty)) {
+      if (!frame && renderer && !document.hidden && visible) {
         frame = requestAnimationFrame(paint);
       }
     }
 
     function paint(time: number) {
       frame = 0;
-      if (!renderer || !particles || document.hidden) return;
+      if (!renderer || !particles || !visible || document.hidden) return;
       const delta = lastTime ? (time - lastTime) / 1000 : moving && elapsed >= assemblyDuration ? 1 / 60 : 0;
       lastTime = time;
       const dt = Math.min(.05, delta);
@@ -70,23 +70,13 @@ export function SandPortrait() {
       }
       pointerUpdated = false;
 
-      if (motion.matches) {
+      if (stationary()) {
         settleParticles(particles, count);
         elapsed = assemblyDuration;
         moving = false;
       } else if (visible && entered && elapsed < assemblyDuration) {
         elapsed = Math.min(assemblyDuration, elapsed + Math.min(.12, delta));
         assembleParticles(particles, elapsed, count);
-        if (elapsed > .22 && elapsed < 1.8) {
-          slowFrames = delta > .029 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
-          const minimum = renderer.kind === "canvas" ? 26000 : coarsePointer ? 34000 : 48000;
-          if (slowFrames >= 9 && count > minimum) {
-            count = Math.max(minimum, Math.round(count * .85));
-            maxDpr = Math.max(1, maxDpr * .87);
-            slowFrames = 0;
-            resize();
-          }
-        }
         moving = pointer.strength > 0;
       } else if (visible && entered && moving && dt > 0 && viewport) {
         moving = moveParticles(particles, pointer, viewport, dt, time / 1000, count) || pointer.strength > 0;
@@ -95,8 +85,7 @@ export function SandPortrait() {
       pointer.startX = pointer.x;
       pointer.startY = pointer.y;
       renderer.draw(count, darkPaper);
-      dirty = false;
-      if (visible && entered && !motion.matches && (elapsed < assemblyDuration || moving)) schedule();
+      if (visible && entered && !stationary() && (elapsed < assemblyDuration || moving)) schedule();
       else lastTime = 0;
     }
 
@@ -114,8 +103,21 @@ export function SandPortrait() {
       figure.style.setProperty("--sand-padding-x", `${paddingX}px`);
       figure.style.setProperty("--sand-padding-y", `${paddingY}px`);
       renderer.resize(viewport);
-      dirty = true;
       schedule();
+    }
+
+    function applyQuality() {
+      if (!renderer || !particles) return;
+      const cpu = renderer.kind === "canvas";
+      const previous = count;
+      count = Math.min(cpu ? (coarsePointer ? 35000 : 47000) : budget,
+        Math.round(particles.count * graphics().grains));
+      // The sampler already ranks facial detail first. Only newly enabled
+      // grains need initializing after a promotion.
+      if (count > previous && elapsed >= assemblyDuration) settleParticles(particles, count, previous);
+      maxDpr = Math.min(cpu ? 1.4 : 1.75, graphics().dpr);
+      resize();
+      redraw();
     }
 
     function switchToCanvas() {
@@ -128,7 +130,7 @@ export function SandPortrait() {
       viewport = null;
       webgl.hidden = true;
       fallback.hidden = false;
-      resize();
+      applyQuality();
     }
 
     async function prepare() {
@@ -148,12 +150,12 @@ export function SandPortrait() {
       } catch {
         // A context can exist while the driver still fails to initialize Three.js.
       }
-      if (renderer) resize();
+      if (renderer) applyQuality();
       else switchToCanvas();
     }
 
     function track(event: PointerEvent) {
-      if (!figure || !visible || !entered || motion.matches || !event.isPrimary) return;
+      if (!figure || !visible || !entered || stationary() || !event.isPrimary) return;
       if (event.pointerType === "touch" && event.type !== "pointerdown" && event.pointerId !== pointerId) return;
       const rect = figure.getBoundingClientRect();
       const x = (event.clientX - rect.left) / rect.width;
@@ -222,7 +224,6 @@ export function SandPortrait() {
     }
 
     function redraw() {
-      dirty = true;
       schedule();
     }
 
@@ -240,16 +241,27 @@ export function SandPortrait() {
       redraw();
     }
 
-    const approach = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
+    let near = false, started = false;
+    const home = figure.closest("[data-ssh-home]");
+    const load = () => {
+      if (started || !near || figure.closest("[inert]")) return;
+      started = true;
       approach?.disconnect();
+      gate.disconnect();
       void prepare();
-    }, { rootMargin: "400px" });
+    };
+    const gate = new MutationObserver(load);
+    if (home) gate.observe(home, { attributes: true, attributeFilter: ["inert"] });
+    const approach = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver(([entry]) => {
+      near = entry.isIntersecting;
+      load();
+    }, { rootMargin: "300px" });
+    const unsubscribe = subscribeGraphics(applyQuality);
     const visibility = approach && new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       entered ||= visible && entry.intersectionRatio >= .12;
       if (!visible) pause();
-      if (visible || dirty) schedule();
+      else schedule();
     }, { threshold: [0, .12] });
     const dimensions = new ResizeObserver(resize);
 
@@ -271,6 +283,8 @@ export function SandPortrait() {
 
     return () => {
       disposed = true;
+      gate.disconnect();
+      unsubscribe();
       pause();
       approach?.disconnect();
       visibility?.disconnect();

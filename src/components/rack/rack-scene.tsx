@@ -2,8 +2,8 @@
 
 import { Edges, OrbitControls } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent, type ThreeElements } from "@react-three/fiber";
-import { useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type Dispatch, type ReactNode, type RefObject } from "react";
-import { CatmullRomCurve3, DataTexture, Group, LinearFilter, MathUtils, Mesh, PerspectiveCamera, Plane, RGBAFormat, TubeGeometry, Vector3 } from "three";
+import { useLayoutEffect, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type Dispatch, type ReactNode, type RefObject } from "react";
+import { InstancedMesh, Matrix4, CatmullRomCurve3, DataTexture, Group, LinearFilter, MathUtils, Mesh, PerspectiveCamera, Plane, RGBAFormat, TubeGeometry, Vector3 } from "three";
 import { RACK_DEFAULT, RACK_DEFAULT_TARGET, RACK_FRONT, RACK_REAR, RACK_TARGET, RACK_MIN_DISTANCE, RACK_MAX_DISTANCE, RACK_DEFAULT_DISTANCE, RACK_ZOOM_TARGET, RACK_REAR_TARGET, rackFieldOfView } from "./rack-camera";
 import { canInteract, PORTS, rackMotion, type DragKind, type Point3, type RackAction, type RackState } from "./rack-state";
 
@@ -38,6 +38,25 @@ function Drive({ shell, ink, edge }: { shell: string; ink: string; edge: string 
   </>;
 }
 
+const chips = [.15, .35, .55, .75].flatMap(x => [-.12, 0, .12].map(z => [x, .015, .12 + z] as const));
+const fins = Array.from({ length: 6 }, (_, i) => [.32 + i * .07, .08, .58] as const);
+
+function RepeatedBoxes({ points, size, color }: {
+  points: readonly (readonly [number, number, number])[]; size: Point3; color: string;
+}) {
+  const ref = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current!;
+    const matrix = new Matrix4();
+    points.forEach(([x, y, z], i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, y, z)));
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [points]);
+  return <instancedMesh ref={ref} args={[undefined, undefined, points.length]} onPointerOver={event => event.stopPropagation()}>
+    <boxGeometry args={size} />
+    <meshStandardMaterial color={color} roughness={.5} metalness={.25} />
+  </instancedMesh>;
+}
+
 function Interior({ shell, ink }: { shell: string; ink: string }) {
   return <group>
     <Box size={[1.78, 0.035, 1.57]} position={[0, -0.12, -0.05]} color={ink} />
@@ -48,10 +67,10 @@ function Interior({ shell, ink }: { shell: string; ink: string }) {
     </group>)}
     {[0.15, 0.35, 0.55, 0.75].map(x => <group key={x} position={[x, -0.005, 0.12]}>
       <Box size={[0.055, 0.2, 0.42]} color={shell} edge={ink} />
-      {[-0.12, 0, 0.12].map(z => <Box key={z} size={[0.065, 0.08, 0.08]} position={[0, 0.02, z]} color={ink} />)}
     </group>)}
     <Box size={[0.5, 0.12, 0.48]} position={[0.5, -0.01, 0.58]} color={shell} edge={ink} />
-    {[0, 1, 2, 3, 4, 5].map(fin => <Box key={fin} size={[0.025, 0.12, 0.44]} position={[0.32 + fin * 0.07, 0.08, 0.58]} color={ink} />)}
+    <RepeatedBoxes points={chips} size={[.065, .08, .08]} color={ink} />
+    <RepeatedBoxes points={fins} size={[.025, .12, .44]} color={ink} />
     <Box size={[0.8, 0.28, 0.045]} position={[-0.5, 0, -0.08]} color={shell} edge={ink} />
     {[-0.75, -0.5, -0.25].map(x => <Box key={x} size={[0.22, 0.09, 0.075]} position={[x, 0.02, -0.05]} color={ink} />)}
   </group>;
@@ -164,6 +183,7 @@ export function RackScene({ state, dispatch, dark, reduced, pointerEnabled, view
   const sessionRef = useRef<DragSession | null>(null);
   const latchPointerRef = useRef<{ capture: Capture; pointer: number } | null>(null);
   const motion = useRef(rackMotion(state));
+  const plugPoint = useMemo(() => new Vector3(), []);
   const lastPlug = useRef(new Vector3(...PORTS[0]));
   const initialTube = useMemo(() => new TubeGeometry(cableCurve(new Vector3(...PORTS[0])), 36, 0.025, 6, false), []);
   const shell = "#000000", ink = "#FFFFFF";
@@ -420,7 +440,7 @@ export function RackScene({ state, dispatch, dark, reduced, pointerEnabled, view
     if (latch.current) latch.current.rotation.y = m.latch;
     if (lid.current) lid.current.position.set(0, 0.235 + m.lidLift, -m.lidBack);
     if (plug.current) plug.current.position.set(m.plugX, m.plugY, m.plugZ);
-    const point = new Vector3(m.plugX, m.plugY, m.plugZ);
+    const point = plugPoint.set(m.plugX, m.plugY, m.plugZ);
     if (cable.current && point.distanceToSquared(lastPlug.current) > 0.0000001) {
       const old = cable.current.geometry;
       cable.current.geometry = new TubeGeometry(cableCurve(point), 36, 0.025, 6, false);

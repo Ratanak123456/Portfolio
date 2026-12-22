@@ -162,11 +162,12 @@ export const CONTOUR_COUNT = 34;
 type Segment = (level: number, ax: number, ay: number, bx: number, by: number) => void;
 const CASES: number[][] = [[], [3, 0], [0, 1], [3, 1], [1, 2], [], [0, 2], [3, 2], [2, 3], [0, 2], [], [1, 2], [1, 3], [0, 1], [3, 0], []];
 
-export function traceContours(grid: TerrainGrid, emit: Segment) {
+export function traceContours(grid: TerrainGrid, emit: Segment, startY = 0, endY = Infinity) {
   const { columns, rows, step, values } = grid;
   // Reuse corner/edge storage across cells and contour levels.
   const corners = new Float64Array(4), edges = new Float64Array(8);
-  for (let row = 0; row < rows - 1; row++) for (let column = 0; column < columns - 1; column++) {
+  const end = Math.min(rows - 1, Math.ceil(endY / step));
+  for (let row = Math.max(0, Math.floor(startY / step)); row < end; row++) for (let column = 0; column < columns - 1; column++) {
     const index = row * columns + column;
     corners[0] = values[index]; corners[1] = values[index + 1];
     corners[2] = values[index + columns + 1]; corners[3] = values[index + columns];

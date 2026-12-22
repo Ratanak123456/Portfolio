@@ -1,4 +1,3 @@
-import { ProjectsTitle } from "./projects-transition";
 import { SandPortrait } from "./sand-portrait";
 import { SkillsCatalog } from "./skills-catalog";
 import { ProjectContainers } from "./project-containers";
@@ -22,6 +21,5 @@ export function AboutSection() {
     </div>
     <SkillsCatalog />
     <ProjectContainers />
-    <ProjectsTitle />
   </section>;
 }

@@ -30,7 +30,8 @@ export function RackOverlayAnchor({ element, position, front, enabled = true }: 
     anchor.current.getWorldPosition(point).project(camera);
     const wrongFace = front === undefined ? false : front ? camera.position.z < 0 : camera.position.z >= 0;
     node.toggleAttribute("hidden", !enabled || wrongFace || point.z < -1 || point.z > 1);
-    node.style.setProperty("transform", `translate3d(${(point.x + 1) * size.width / 2}px, ${(1 - point.y) * size.height / 2}px, 0)`);
+    const transform = `translate3d(${(point.x + 1) * size.width / 2}px, ${(1 - point.y) * size.height / 2}px, 0)`;
+    if (node.style.transform !== transform) node.style.setProperty("transform", transform);
   });
   return <group ref={anchor} position={position} />;
 }

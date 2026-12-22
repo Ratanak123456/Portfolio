@@ -1,5 +1,6 @@
 "use client";
 
+import { observeScene, useGraphics } from "../graphics";
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { Dispatch, ReactNode, RefObject } from "react";
@@ -51,6 +52,11 @@ function nextAction(s: RackState, task: string): { label: string; enabled: boole
 
 export default function RackExperience({ onReady, onUnavailable }: { onReady: () => void; onUnavailable: () => void }) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const quality = useGraphics();
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    if (stageRef.current) return observeScene(stageRef.current, setVisible);
+  }, []);
   const driveControl = useRef<HTMLDivElement>(null), chassisControl = useRef<HTMLDivElement>(null);
   const cableControl = useRef<HTMLDivElement>(null), latchLabel = useRef<HTMLDivElement>(null);
   const overlays: RackOverlayElements = { drive: driveControl, chassis: chassisControl, cable: cableControl, latch: latchLabel };
@@ -68,6 +74,12 @@ export default function RackExperience({ onReady, onUnavailable }: { onReady: ()
   const [zooming, setZooming] = useState(false);
   const media = useSyncExternalStore(subscribeMedia, readMedia, () => "false,false,false").split(",");
   const dark = media[0] === "true", reduced = media[1] === "true", fine = media[2] === "true";
+  useEffect(() => {
+    if (!canvas) return;
+    const lost = (event: Event) => { event.preventDefault(); onUnavailable(); };
+    canvas.addEventListener("webglcontextlost", lost, { once: true });
+    return () => canvas.removeEventListener("webglcontextlost", lost);
+  }, [canvas, onUnavailable]);
   const locked = state.busy || !!state.drag || zooming;
   const pointEnabled = fine || dragMode;
   useEffect(() => () => { if (ringTimerRef.current) clearTimeout(ringTimerRef.current); }, []);
@@ -122,19 +134,17 @@ export default function RackExperience({ onReady, onUnavailable }: { onReady: ()
           <Canvas
             aria-label="Interactive four-bay server rack. Use the contextual drive, chassis, and Ethernet buttons for keyboard controls."
             camera={{ position: RACK_DEFAULT, fov: RACK_FOV, near: 0.1, far: 50 }}
-            dpr={[1, 1.5]}
+            dpr={[.85, quality.dpr]}
             resize={{ debounce: 0 }}
-            frameloop="demand"
+            frameloop={visible ? "demand" : "never"}
             gl={{ antialias: true, alpha: true }}
             style={{ touchAction: pointEnabled ? "none" : "pan-y" }}
             onCreated={({ gl }) => {
               setCanvas(gl.domElement);
-              const lost = (event: Event) => { event.preventDefault(); onUnavailable(); };
-              gl.domElement.addEventListener("webglcontextlost", lost, { once: true });
             }}
           >
             <RackScene onLatchActivate={clickFeedback} state={state} dispatch={dispatch} dark={dark} reduced={reduced} pointerEnabled={pointEnabled && !zooming} zoomDistance={zoomDistance} zooming={zooming} onZoomSettled={() => setZooming(false)} view={view} onPartSelect={kind => setTask(kind === "cable" ? "cable" : kind === "disk" || kind === "replacement" || kind === "latch" ? "disk" : "inside")} onReady={onReady} overlays={overlays} />
-            <GroundTools dark={dark} reduced={reduced} active={activeTool} onActivate={setActiveTool} />
+            <GroundTools fps={visible ? quality.cables : 0} dark={dark} reduced={reduced} active={activeTool} onActivate={setActiveTool} />
           </Canvas>
           <RackPartControls state={state} dispatch={dispatch} zooming={zooming} onTask={setTask} overlays={overlays} />
           <div ref={latchLabel} hidden aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-[3]">

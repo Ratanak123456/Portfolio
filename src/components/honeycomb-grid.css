@@ -4,15 +4,9 @@
   --hex-height: 101.614px;
   --hex-tooltip-width: min(226px, 75vw);
   --hex-shape: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-  --tile-lift: clamp(8px, 1vw, 11px);
   --tile-ink: var(--hero-ink);
-  --tile-surface: #f3f4f5;
-  --tile-sheen: rgb(255 255 255 / .83);
-  --tile-rim: rgb(38 49 60 / .28);
-  --tile-bevel: rgb(255 255 255 / .95);
-  --tile-wall: #b6bec6;
-  --tile-shadow: rgb(31 36 41 / .13);
-  --tile-shadow-raised: rgb(31 36 41 / .29);
+  --tile-surface: #f8fafb;
+  --tile-rim: #cbd3da;
   --tile-logo-idle: grayscale(1) brightness(.72);
   --tile-logo-active: none;
   --tile-motion: 310ms cubic-bezier(.22, .75, .25, 1);
@@ -22,7 +16,7 @@
   justify-content: center;
   gap: 6px;
   max-width: 1120px;
-  margin: clamp(28px, 4vw, 52px) auto 0;
+  margin: clamp(36px, 5vw, 68px) auto 0;
   padding: 0;
   list-style: none;
 }
@@ -62,14 +56,9 @@
   scroll-margin-block: 130px;
 }
 
-/* The input region stays on the lattice while the painted tile rises. */
 .honeycomb-hit,
 .honeycomb-assembly,
-.honeycomb-shadow,
-.honeycomb-shadow::before,
-.honeycomb-tile,
-.honeycomb-face,
-.honeycomb-tile::before {
+.honeycomb-outline {
   position: absolute;
   inset: 0;
 }
@@ -80,64 +69,61 @@
   cursor: pointer;
 }
 
-.honeycomb-shadow {
-  filter: blur(3px);
-  transform: translate3d(0, 4px, 0);
-  transition: opacity var(--tile-motion);
-}
-
-.honeycomb-shadow::before {
-  content: "";
-  clip-path: var(--hex-shape);
-  background: var(--tile-shadow);
-}
-
-.honeycomb-shadow--raised {
-  opacity: 0;
-  filter: blur(7px);
-  transform: translate3d(0, 6px, 0) scale(1.04);
-}
-
-.honeycomb-shadow--raised::before {
-  background: color-mix(in srgb, var(--tile-shadow-raised), var(--tile-accent) 14%);
-}
-
-.honeycomb-tile {
-  transform: translate3d(0, 0, 0) scale(1);
-  transition: transform var(--tile-motion);
-}
-
-.honeycomb-tile::before {
-  content: "";
-  clip-path: var(--hex-shape);
-  background: linear-gradient(125deg, var(--tile-wall), color-mix(in srgb, var(--tile-wall) 75%, var(--tile-ink)));
-  transform: translateY(3px);
-}
-
-.honeycomb-face {
+.honeycomb-assembly {
   display: grid;
   place-items: center;
-  background: linear-gradient(155deg, var(--tile-sheen), transparent 70%) var(--tile-surface);
-  clip-path: var(--hex-shape);
-  transition: background-color var(--tile-motion);
+  pointer-events: none;
+  transition: translate var(--tile-motion), scale var(--tile-motion);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .honeycomb-cell[data-hovered] .honeycomb-assembly {
+    translate: 0 -8px;
+    scale: 1.04;
+  }
 }
 
 .honeycomb-outline {
-  position: absolute;
-  inset: 0;
   width: 100%;
   height: 100%;
-  fill: none;
-}
-
-.honeycomb-outline polygon {
+  overflow: visible;
+  fill: var(--tile-surface);
   stroke: var(--tile-rim);
   stroke-width: 1;
-  transition: stroke var(--tile-motion), stroke-width var(--tile-motion);
+  stroke-linejoin: round;
+  transition: stroke var(--tile-motion), fill var(--tile-motion), filter var(--tile-motion);
 }
 
-.honeycomb-outline path {
-  stroke: var(--tile-bevel);
+.honeycomb-light {
+  fill: none;
+  transition: opacity var(--tile-motion);
+}
+
+.honeycomb-grid[data-interacting] .honeycomb-light {
+  opacity: 0;
+}
+
+.honeycomb-signal {
+  color: var(--tile-accent);
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2.25;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, currentColor 65%, transparent));
+}
+
+.honeycomb-streak,
+.honeycomb-transfer {
+  stroke: currentColor;
+  opacity: 0;
+}
+
+.honeycomb-streak {
+  transform-origin: center;
+  transform-box: view-box;
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .honeycomb-light { display: none; }
 }
 
 .honeycomb-content {
@@ -152,7 +138,6 @@
   position: relative;
   width: 30px;
   height: 30px;
-  transition: transform var(--tile-motion);
 }
 
 .honeycomb-logo img {
@@ -171,7 +156,7 @@
 
 .honeycomb-name {
   min-width: 0;
-  min-height: 2.36em;
+  text-wrap: balance;
   font-size: .6875rem;
   font-weight: 500;
   line-height: 1.18;
@@ -179,36 +164,17 @@
   overflow-wrap: anywhere;
 }
 
-.honeycomb-cell[data-active] .honeycomb-tile {
-  transform: translate3d(0, calc(-1 * var(--tile-lift)), 0) scale(1.03);
-}
-
-.honeycomb-cell[data-active] .honeycomb-shadow:not(.honeycomb-shadow--raised) {
-  opacity: 0;
-}
-
-.honeycomb-cell[data-active] .honeycomb-shadow--raised {
-  opacity: 1;
-}
-
-.honeycomb-cell[data-active] .honeycomb-face {
-  background-color: color-mix(in srgb, var(--tile-surface), white 14%);
-}
-
-.honeycomb-cell[data-active] .honeycomb-outline polygon {
+.honeycomb-cell[data-hovered] .honeycomb-outline {
   stroke: var(--tile-accent);
-  stroke-width: 1.55;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tile-accent) 38%, transparent))
+    drop-shadow(0 4px 4px rgb(0 0 0 / .09));
 }
 
-.honeycomb-cell[data-active] .honeycomb-logo {
-  transform: scale(1.055);
-}
-
-.honeycomb-cell[data-active] .honeycomb-logo-neutral {
+.honeycomb-cell[data-hovered] .honeycomb-logo-neutral {
   opacity: 0;
 }
 
-.honeycomb-cell[data-active] .honeycomb-logo-color {
+.honeycomb-cell[data-hovered] .honeycomb-logo-color {
   opacity: 1;
 }
 
@@ -223,7 +189,7 @@
 
 .honeycomb-tooltip {
   position: absolute;
-  bottom: calc(100% + var(--tile-lift) + 5px);
+  bottom: calc(100% + 8px);
   left: calc(50% + var(--hex-tooltip-offset, 0px));
   translate: -50% 0;
   width: var(--hex-tooltip-width);
@@ -250,7 +216,7 @@
   top: 100%;
   right: 0;
   left: 0;
-  height: calc(var(--tile-lift) + 7px);
+  height: 10px;
   content: "";
 }
 
@@ -268,12 +234,7 @@
   .honeycomb-grid {
     --tile-ink: var(--color-workspace-white);
     --tile-surface: var(--color-workspace-slate);
-    --tile-sheen: rgb(255 255 255 / .09);
-    --tile-rim: color-mix(in srgb, var(--color-workspace-gray) 38%, var(--color-workspace-slate));
-    --tile-bevel: rgb(255 255 255 / .22);
-    --tile-wall: var(--color-workspace-graphite);
-    --tile-shadow: rgb(20 23 26 / .23);
-    --tile-shadow-raised: rgb(20 23 26 / .35);
+    --tile-rim: #48535e;
     --tile-logo-idle: grayscale(1) invert(1) contrast(.5) brightness(1.48);
     --tile-logo-active: drop-shadow(0 0 1px rgb(255 255 255 / .44));
   }
@@ -285,17 +246,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .honeycomb-grid {
-    --tile-lift: 0px;
     --tile-motion: 0ms;
   }
 
   .honeycomb-cell[data-hover-only] .honeycomb-tooltip:not([hidden]) {
     animation-duration: 0ms;
-  }
-
-  .honeycomb-cell[data-active] .honeycomb-tile,
-  .honeycomb-cell[data-active] .honeycomb-logo {
-    transform: none;
   }
 }
 
@@ -309,3 +264,5 @@
     stroke: Highlight;
   }
 }
+
+:root:is([data-quality="Performance"], [data-quality="Minimal"]) .honeycomb-signal { filter: none; }

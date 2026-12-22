@@ -1,3 +1,4 @@
+import { observeScene } from "./graphics";
 import { gsap } from "gsap";
 
 type Bounds = { left: number; top: number; width: number; height: number };
@@ -36,6 +37,16 @@ export function createContainerFlight({ dialog, frame, source, onClosed }: {
   let disposed = false, restored = false, closing = false;
   let animationFrame = 0;
 
+  // The artwork is reparented into the dialog. Observe the live destination,
+  // not the original container button, while its doors are moving.
+  let resume: (() => void) | undefined;
+  let visible = false;
+  const unwatch = observeScene(dialog, active => {
+    visible = active;
+    cancelAnimationFrame(animationFrame);
+    if (active) resume?.();
+  });
+
   // Bound only this timeline's frame delta. A busy mobile frame must not skip
   // straight from its source slot past the flight into already-open doors.
   function run(timeline: gsap.core.Timeline) {
@@ -48,7 +59,12 @@ export function createContainerFlight({ dialog, frame, source, onClosed }: {
       timeline.totalTime(Math.min(timeline.duration(), timeline.time() + delta));
       if (!disposed && !restored && timeline.progress() < 1) animationFrame = requestAnimationFrame(tick);
     };
-    animationFrame = requestAnimationFrame(tick);
+    resume = () => {
+      if (timeline.progress() >= 1 || disposed || restored) return;
+      previous = performance.now();
+      animationFrame = requestAnimationFrame(tick);
+    };
+    if (visible) resume();
   }
 
   function destination(): Bounds {
@@ -60,6 +76,7 @@ export function createContainerFlight({ dialog, frame, source, onClosed }: {
   function restore() {
     if (restored) return;
     restored = true;
+    unwatch();
     cancelAnimationFrame(animationFrame);
     opening?.kill(); closingTimeline?.kill();
     window.removeEventListener('resize', resize);

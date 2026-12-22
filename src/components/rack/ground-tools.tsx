@@ -1,7 +1,8 @@
 "use client";
 
+import { graphics } from "../graphics";
 import { Line } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, CatmullRomCurve3, ExtrudeGeometry, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from "three";
 import { FLOOR_Y, GROUND_TOOLS, TILE_ANGLE, TILE_DEPTH, TILE_HEIGHT, TILE_WIDTH } from "./ground-layout";
@@ -21,8 +22,10 @@ function tileShape() {
 
 function faceTexture(id: string, label: string, dark: boolean) {
   const canvas = document.createElement("canvas");
-  canvas.width = 768; canvas.height = 512;
+  const scale = graphics().dpr <= 1 ? .5 : 1;
+  canvas.width = 768 * scale; canvas.height = 512 * scale;
   const ctx = canvas.getContext("2d")!;
+  ctx.scale(scale, scale);
   ctx.fillStyle = dark ? "#101113" : "#ffffff";
   ctx.fillRect(0, 0, 768, 512);
   ctx.fillStyle = dark ? "#ffffff" : "#000000";
@@ -34,7 +37,7 @@ function faceTexture(id: string, label: string, dark: boolean) {
   if (id === "kubernetes") { ctx.font = "500 32px monospace"; ctx.fillText("L A B", 384, 412); }
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = scale === 1 ? 4 : 2;
   return texture;
 }
 
@@ -105,15 +108,14 @@ function FloorCable({ tool, index, dark, reduced, active }: { tool: typeof GROUN
   const materialRef = useRef<ShaderMaterial>(null);
   const elapsed = useRef(0);
   useEffect(() => () => { material.dispose(); glow.dispose(); }, [material, glow]);
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
     if (reduced) return;
-    elapsed.current += delta;
+    elapsed.current += Math.min(delta, .1);
     if (materialRef.current) materialRef.current.uniforms.time.value = elapsed.current;
-    state.invalidate();
   });
   return <group name={`floor-cable-${tool.id}`}>
-    <mesh raycast={() => null}><primitive object={material} ref={materialRef} attach="material" /><tubeGeometry args={[curve, 72, .027, 8, false]} /></mesh>
-    {!reduced && <mesh material={glow} raycast={() => null}><tubeGeometry args={[curve, 72, .06, 8, false]} /></mesh>}
+    <mesh raycast={() => null}><primitive object={material} ref={materialRef} attach="material" /><tubeGeometry args={[curve, 48, .027, 8, false]} /></mesh>
+    {!reduced && <mesh material={glow} raycast={() => null}><tubeGeometry args={[curve, 48, .06, 8, false]} /></mesh>}
     {[curve.getPoint(0), curve.getPoint(1)].map((point, i) => <mesh key={i} position={point} raycast={() => null}>
       <sphereGeometry args={[.047, 12, 8]} /><meshBasicMaterial color={AMBER} toneMapped={false} />
     </mesh>)}
@@ -136,7 +138,14 @@ function ContactShadows({ dark }: { dark: boolean }) {
   </mesh>)}</group>;
 }
 
-export function GroundTools({ dark, reduced, active, onActivate }: { dark: boolean; reduced: boolean; active: string | null; onActivate: (id: string | null) => void }) {
+export function GroundTools({ fps, dark, reduced, active, onActivate }: { fps: number; dark: boolean; reduced: boolean; active: string | null; onActivate: (id: string | null) => void }) {
+  // One clock for every cable. Camera and drag invalidations stay immediate.
+  const invalidate = useThree(state => state.invalidate);
+  useEffect(() => {
+    if (reduced || !fps) return;
+    const timer = setInterval(() => invalidate(), 1000 / fps);
+    return () => clearInterval(timer);
+  }, [invalidate, reduced, fps]);
   return <group name="homelab-ground-assembly">
     <gridHelper args={[14, 35, dark ? "#ffffff" : "#000000", dark ? "#ffffff" : "#000000"]} position={[0, FLOOR_Y - .002, 0]} raycast={() => null}>
       <lineBasicMaterial transparent opacity={dark ? .085 : .055} depthWrite={false} />

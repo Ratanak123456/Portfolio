@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useSyncExternalStore } from "react";
-import { LayoutGroup, MotionConfig, motion, useReducedMotion } from "motion/react";
+import { useEffect, useSyncExternalStore } from "react";
+import { modes, preference, selectGraphics, startGraphics, subscribeGraphics } from "./graphics";
 import { installContactScroll } from "./contact-scroll";
 
 const workspaces = [
@@ -54,17 +54,15 @@ export function WorkspaceNav() {
     getWorkspace,
     () => null,
   );
-  const reduceMotion = useReducedMotion();
-  const groupId = useId();
-
+  useEffect(startGraphics, []);
+  const index = workspaces.findIndex(item => item.id === current);
   return (
-    <MotionConfig reducedMotion="user">
-      <LayoutGroup id={groupId}>
         <nav
           aria-label="Portfolio workspaces"
-          className="mx-auto w-full max-w-2xl border border-hero-ink/20 bg-hero-background/95 p-1 font-sans"
+          className="relative mx-auto w-full max-w-2xl border border-hero-ink/20 bg-hero-background/95 p-1 font-sans"
         >
-          <ul className="grid grid-cols-3 gap-1">
+          <ul className="relative isolate grid grid-cols-3 gap-1">
+            <li aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 -z-10 bg-workspace-amber transition-transform duration-200 motion-reduce:transition-none" style={{ width: "calc((100% - .5rem) / 3)", opacity: index < 0 ? 0 : 1, transform: `translateX(calc(${index * 100}% + ${index * .25}rem))` }} />
             {workspaces.map(({ id, number, label }) => {
               const active = current === id;
 
@@ -79,19 +77,9 @@ export function WorkspaceNav() {
                         : "text-hero-ink/65 hover:bg-hero-ink/5 hover:text-hero-ink"
                     }`}
                   >
-                    {active && (
-                      <motion.span
-                        aria-hidden="true"
-                        layoutId="workspace-active"
-                        className="absolute inset-0 -z-10 bg-workspace-amber"
-                        transition={{ duration: 0.2, ease: "easeInOut" }}
-                      />
-                    )}
-                    <motion.span
+                    <span
                       tabIndex={-1}
-                      className="flex w-full flex-col items-center justify-center gap-1 sm:flex-row sm:gap-2"
-                      whileTap={{ y: reduceMotion ? 0 : 1 }}
-                      transition={{ duration: 0.1, ease: "easeOut" }}
+                      className="flex w-full flex-col items-center justify-center gap-1 motion-safe:group-active:translate-y-px sm:flex-row sm:gap-2"
                     >
                       <span className="font-mono text-[10px] leading-none sm:text-xs">
                         {number}
@@ -99,14 +87,26 @@ export function WorkspaceNav() {
                       <span className="whitespace-nowrap text-xs leading-5 font-medium sm:text-sm">
                         {label}
                       </span>
-                    </motion.span>
+                    </span>
                   </a>
                 </li>
               );
             })}
           </ul>
+          <GraphicsSetting />
         </nav>
-      </LayoutGroup>
-    </MotionConfig>
   );
+}
+
+function GraphicsSetting() {
+  const mode = useSyncExternalStore(subscribeGraphics, preference, () => "Auto" as const);
+  return <label title={`Graphics quality - ${mode}`} className="absolute right-0 top-full mt-1 grid size-8 place-items-center border border-hero-ink/20 bg-hero-background/95 text-hero-ink focus-within:outline-2 lg:left-full lg:top-0 lg:ml-2 lg:mt-0">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor">
+      <path d="M1 4h4m3 0h7M1 12h7m3 0h4" />
+      <circle cx="6.5" cy="4" r="1.5" /><circle cx="9.5" cy="12" r="1.5" />
+    </svg>
+    <select aria-label="Graphics quality" className="absolute inset-0 size-full cursor-pointer opacity-0" value={mode} onChange={event => selectGraphics(event.target.value)}>
+      {modes.map(value => <option key={value}>{value}</option>)}
+    </select>
+  </label>;
 }
