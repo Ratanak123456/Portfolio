@@ -1,0 +1,154 @@
+.ink-nav {
+  --paper: #fffbf1;
+  --ink: #1b1916;
+  --rule: #30291e42;
+  --shadow: #191713;
+  --tint: #f6b94f27;
+  --gold: var(--color-workspace-amber);
+  --unfold: cubic-bezier(.22,.72,.23,1);
+}
+:root[data-theme="dark"] .ink-nav {
+  --paper: #222325;
+  --ink: #dedbd2;
+  --rule: #e5dfce45;
+  --shadow: #080808;
+  --tint: #f6b94f20;
+}
+.ink-panel {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid transparent;
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+.ink-frame {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.65;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.ink-marker {
+  color: #211a10;
+  background: var(--gold);
+  clip-path: polygon(0 .7%, 49% 0, 100% 1%, 99.6% 100%, 32% 99%, .3% 100%);
+  transition: transform 220ms var(--unfold), opacity 140ms ease;
+}
+.ink-hatch { width: 30px; height: 14px; }
+.ink-marker .ink-hatch {
+  position: absolute;
+  bottom: 2px;
+  right: 3px;
+  width: clamp(16px, 3vw, 29px);
+  opacity: .48;
+}
+.ink-nav a {
+  color: color-mix(in srgb, var(--ink) 82%, var(--paper));
+  transition: color 160ms ease, background-color 160ms ease;
+}
+.ink-nav a[aria-current], .ink-toggle[aria-expanded="true"],
+.quality-option[aria-checked="true"] { color: #181510; }
+.ink-nav :is(a, button) {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+.ink-nav button { cursor: pointer; }
+.ink-nav :is(a, button):focus-visible {
+  outline: 2px dashed currentColor;
+  outline-offset: -4px;
+}
+.ink-settings { z-index: 1; }
+.ink-toggle {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  box-shadow: 2px 2px 0 var(--shadow);
+  transition: background-color 140ms, transform 140ms, box-shadow 140ms;
+}
+.ink-toggle[aria-expanded="true"] {
+  background: var(--gold);
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--shadow);
+}
+.quality-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(17.5rem, calc(100vw - 32px));
+  box-shadow: 4px 4px 0 var(--shadow);
+  padding: 7px;
+  transform-origin: right top;
+  transition: transform 215ms var(--unfold), opacity 165ms ease, visibility 0s;
+}
+.quality-menu[inert] {
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-6px) scaleY(.86);
+  transition: transform 205ms ease-in, opacity 175ms ease-in, visibility 0s 205ms;
+}
+.quality-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 3px 5px;
+  padding: 7px 4px 10px;
+  font-size: 11px;
+  letter-spacing: .14em;
+  border-bottom: 1.5px solid var(--ink);
+}
+.quality-list {
+  max-height: max(52px, calc(100dvh - 216px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.quality-option {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 25px minmax(0, 1fr) 20px;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 12px;
+  text-align: left;
+  line-height: 1.3;
+  transition: transform 155ms var(--unfold), opacity 135ms ease;
+}
+.quality-menu[inert] .quality-option {
+  transform: translateY(-5px);
+  opacity: 0;
+}
+.quality-option + .quality-option { border-top: 1px solid var(--rule); }
+.quality-option[aria-checked="true"] {
+  background: var(--gold);
+  box-shadow: inset 0 0 0 1px #241b1066;
+}
+.quality-option strong { display: block; font-size: 14px; font-weight: 600; }
+.quality-option small { display: block; font-size: 12px; margin-top: 2px; opacity: .83; }
+@media (hover: hover) {
+  .ink-nav a:not([aria-current]):hover, .quality-option[aria-checked="false"]:hover { background: var(--tint); }
+  .ink-toggle:hover { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--shadow); }
+}
+@media (min-width: 1024px) {
+  .ink-settings { top: 10px; }
+  .quality-menu { top: calc(100% + 20px); }
+}
+@media (max-width: 1023px) {
+  .ink-settings { margin-top: 8px; }
+  .ink-toggle { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink-nav :is(a, button, .ink-marker, .quality-menu) { transition: none; }
+}
+@media (forced-colors: active) {
+  .ink-panel { border-color: CanvasText; }
+  .ink-nav a[aria-current], .quality-option[aria-checked="true"] { text-decoration: underline; }
+}
