@@ -1,5 +1,6 @@
 "use client";
 
+import { subscribeTheme } from "./theme";
 import { graphics, profiles, subscribeGraphics } from "./graphics";
 import { useEffect, useRef } from "react";
 import {
@@ -23,7 +24,6 @@ export function SandPortrait() {
     if (!figure || !webgl || !fallback) return;
 
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const theme = matchMedia("(prefers-color-scheme: dark)");
     const coarsePointer = matchMedia("(pointer: coarse)").matches;
     const cores = navigator.hardwareConcurrency || 4;
     const budget = coarsePointer ? (cores <= 4 ? 46000 : 60000) : (cores <= 4 ? 73000 : 100000);
@@ -279,7 +279,7 @@ export function SandPortrait() {
     webgl.addEventListener("webglcontextlost", switchToCanvas);
     document.addEventListener("visibilitychange", onDocumentVisibility);
     motion.addEventListener("change", motionChanged);
-    theme.addEventListener("change", updatePaperTone);
+    const unsubscribeTheme = subscribeTheme(updatePaperTone);
 
     return () => {
       disposed = true;
@@ -298,7 +298,7 @@ export function SandPortrait() {
       webgl.removeEventListener("webglcontextlost", switchToCanvas);
       document.removeEventListener("visibilitychange", onDocumentVisibility);
       motion.removeEventListener("change", motionChanged);
-      theme.removeEventListener("change", updatePaperTone);
+      unsubscribeTheme();
       renderer?.dispose();
       webgl.hidden = false;
       fallback.hidden = true;

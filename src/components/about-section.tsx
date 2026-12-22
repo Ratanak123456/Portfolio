@@ -1,6 +1,7 @@
 import { SandPortrait } from "./sand-portrait";
 import { SkillsCatalog } from "./skills-catalog";
 import { ProjectContainers } from "./project-containers";
+import { ProjectsTitle } from "./projects-transition";
 import "./about-section.css";
 
 export function AboutSection() {
@@ -21,5 +22,6 @@ export function AboutSection() {
     </div>
     <SkillsCatalog />
     <ProjectContainers />
+    <ProjectsTitle />
   </section>;
 }

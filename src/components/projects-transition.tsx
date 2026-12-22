@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { subscribeTheme } from "./theme";
 import { observeScene } from "./graphics";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -58,6 +59,7 @@ export function ProjectsTransition({ children }: { children: ReactNode }) {
 
     media.add("(prefers-reduced-motion: no-preference)", () => {
         let swarm: ReturnType<typeof createProjectSwarm> = null;
+        const unsubscribeTheme = subscribeTheme(() => swarm?.refreshTheme());
         let prepared = false;
         const prepare = () => {
           if (prepared) return;
@@ -104,27 +106,43 @@ export function ProjectsTransition({ children }: { children: ReactNode }) {
           syncFlight();
         });
 
-        const zoom = gsap.fromTo(camera, { x: () => frame.x, y: () => frame.y, zoom: 1, rotation: 0 }, {
-          x: PROJECT_STROKE.x, y: PROJECT_STROKE.y, zoom: () => targetZoom, rotation: -6,
-          ease: "power2.in", paused: true, onUpdate: draw,
-        });
+        // Scale by a ratio per scroll step. Interpolate the camera in viewBox
+        // space so the E stays in frame as the rest of the word comes back.
+        let lastZoom = -1;
+        const zoom = (progress: number) => {
+          if (progress === lastZoom) return;
+          lastZoom = progress;
+          camera.zoom = targetZoom ** (progress ** 1.3);
+          const travel = (1 - 1 / camera.zoom) / (1 - 1 / targetZoom);
+          camera.x = frame.x + (PROJECT_STROKE.x - frame.x) * travel;
+          camera.y = frame.y + (PROJECT_STROKE.y - frame.y) * travel;
+          camera.rotation = -6 * progress;
+          draw();
+        };
 
         const projects = host.querySelector<HTMLElement>("#projects")!;
+        // Extend the camera path while preserving the swarm's scroll distance.
+        const zoomEnd = .46;
+        const swarmStart = .12;
         const playhead = { position: 0 };
         const render = () => {
           const p = playhead.position;
+          const swarmProgress = swarmStart + (1 - swarmStart) *
+            Math.max(0, (p - zoomEnd) / (1 - zoomEnd));
+          // Hold the camera inside the letter during the swarm, so the first
+          // frame going back is the same close-up as the last frame going in.
+          zoom(Math.min(1, p / zoomEnd));
           const previous = state;
-          // Let the real heading and cards show through the final white pixels.
-          stage.style.opacity = String(gsap.utils.clamp(0, 1, (1 - p) / .12));
+          // Let the real heading and cards show through the final reveal.
+          stage.style.opacity = String(gsap.utils.clamp(0, 1, (1 - swarmProgress) / .12));
           if (p >= 1) {
             state = "showcase";
-          } else if (p >= .12) {
+          } else if (p >= zoomEnd) {
             state = "takeover";
             prepare();
-            swarm?.reveal(p);
+            swarm?.reveal(swarmProgress);
           } else {
             state = "title";
-            zoom.progress(p / .12);
           }
           if (state !== previous) {
             if (state === "takeover") swarm?.advance(0);
@@ -138,29 +156,41 @@ export function ProjectsTransition({ children }: { children: ReactNode }) {
         const scrub = gsap.quickTo(playhead, "position", {
           duration: 1.15, ease: "power1.out", onUpdate: render,
         });
+        let target = 0;
         const control = () => {
           const distance = Math.max(1, track.offsetHeight - stage.clientHeight);
           const remaining = projects.getBoundingClientRect().top;
           active = remaining > .5 && remaining <= distance;
-          if (!active || remaining >= distance - .5) {
+          const next = remaining <= .5 ? 1 : Math.max(0, 1 - remaining / distance);
+          // Release the overlay immediately at Projects. At the other end
+          // keep unwinding the zoom while the heading is still on screen.
+          if (next === 1 || remaining >= distance + stage.clientHeight) {
             scrub.tween.pause();
-            const endpoint = remaining <= .5 ? 1 : 0;
-            if (playhead.position === endpoint) {
-              publish();
-              return;
-            }
-            playhead.position = endpoint;
-            render();
+            target = next;
+            if (playhead.position !== next) {
+              playhead.position = next;
+              render();
+            } else publish();
             return;
           }
-          scrub(1 - remaining / distance, playhead.position);
+          if (next === target) {
+            publish();
+            return;
+          }
+          target = next;
+          const inTitle = next < zoomEnd;
+          // A fast upward scroll can cross the entire swarm in one event.
+          // Skip its scrub delay and spend the return motion on the word.
+          const from = inTitle ? Math.min(zoomEnd, playhead.position) : playhead.position;
+          scrub.tween.duration(inTitle ? 1.1 : 1.15);
+          scrub(next, from);
         };
         const trigger = ScrollTrigger.create({
           id: "projects-handoff", trigger: track, start: "top top",
           end: () => "+=" + (track.offsetHeight - stage.clientHeight),
           onRefresh: () => {
             measure();
-            zoom.invalidate();
+            lastZoom = -1;
             render();
             control();
             draw();
@@ -221,6 +251,7 @@ export function ProjectsTransition({ children }: { children: ReactNode }) {
           window.removeEventListener("scroll", control);
           scrub.tween.kill();
           stage.style.removeProperty("opacity");
+          unsubscribeTheme();
           preload.disconnect();
           unwatch();
           gsap.ticker.remove(tick);
@@ -245,7 +276,7 @@ export function ProjectsTitle() {
     <div className="projects-title-scene">
       <svg className="projects-zoom-word" viewBox={`${initial.x - initial.width / 2} ${initial.y - height / 2} ${initial.width} ${height}`} preserveAspectRatio="xMidYMid meet">
         <title>PROJECT</title>
-        <g data-title-outlines fill="#000000">
+        <g data-title-outlines fill="currentColor">
           {PROJECT_PATHS.map((d, index) => <path key={index} d={d} />)}
         </g>
       </svg>

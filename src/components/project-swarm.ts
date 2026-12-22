@@ -1,4 +1,6 @@
 import { graphics } from "./graphics";
+import { isDark } from "./theme";
+
 const cell = 64;
 const cycle = .4;
 
@@ -17,11 +19,27 @@ export function createProjectSwarm(canvas: HTMLCanvasElement) {
   const mask = document.createElement("canvas");
   const ink = mask.getContext("2d");
   if (!context || !ink) return null;
-  const sheet = new Image();
-  sheet.src = "/bat-sprites-white.png";
-  let ready = false;
-  sheet.decode().then(() => { ready = true; }, () => { /* Keep the reveal usable. */ });
-
+  const white = new Image();
+  white.src = "/bat-sprites-white.png";
+  const black = document.createElement("canvas");
+  black.width = 0;
+  const sprites = black.getContext("2d");
+  // Tint the source once. Leave the eyes open so the white backdrop
+  // shows through, with no gray or purple pixels in the silhouette.
+  void white.decode().then(() => {
+    if (!sprites) return;
+    black.width = white.naturalWidth;
+    black.height = white.naturalHeight;
+    sprites.drawImage(white, 0, 0);
+    const pixels = sprites.getImageData(0, 0, black.width, black.height);
+    const data = pixels.data;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] < 128) data[i + 3] = 0;
+      data[i] = data[i + 1] = data[i + 2] = 0;
+    }
+    sprites.putImageData(pixels, 0, 0);
+  }).catch(() => { /* The background can still reveal. */ });
+  let dark = isDark();
   let progress = -1;
   let density = 0;
   let pixel = 4;
@@ -45,7 +63,7 @@ export function createProjectSwarm(canvas: HTMLCanvasElement) {
     const coverage = value * value * (3 - 2 * value);
     const amplitude = Math.min(80, height * .1) * Math.sin(Math.PI * coverage);
     ink.clearRect(0, 0, width, height);
-    ink.fillStyle = "#fff";
+    ink.fillStyle = dark ? "#000" : "#fff";
     for (let i = 0; i < edge.length; i++) {
       const x = i * pixel;
       const ripple = .52 * Math.sin(x / 71) + .28 * Math.sin(x / 23) +
@@ -77,7 +95,8 @@ export function createProjectSwarm(canvas: HTMLCanvasElement) {
     if (!context || progress < 0) return;
     const { width, height } = canvas;
     context.clearRect(0, 0, width, height);
-    if (ready) {
+    const sheet = dark ? black : white;
+    if (dark ? black.width > 0 : white.complete && white.naturalWidth > 0) {
       // Only newly spawned bats sample the boundary. Existing flights
       // continue on their own trajectories, even when scrolling reverses.
       const target = Math.ceil(density * graphics().bats);
@@ -123,5 +142,14 @@ export function createProjectSwarm(canvas: HTMLCanvasElement) {
     progress = -1;
     context?.clearRect(0, 0, canvas.width, canvas.height);
   }
-  return { advance, resize, reveal, reset };
+  function refreshTheme() {
+    dark = isDark();
+    if (progress < 0) return;
+    // Repaint the cached mask even if the visitor has stopped scrolling.
+    const position = progress;
+    progress = -1;
+    reveal(position);
+    advance(0);
+  }
+  return { advance, resize, reveal, reset, refreshTheme };
 }

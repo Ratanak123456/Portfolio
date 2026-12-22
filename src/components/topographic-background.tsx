@@ -1,5 +1,6 @@
 "use client";
 
+import { isDark, subscribeTheme } from "./theme";
 import { graphics, observeScene, subscribeGraphics } from "./graphics";
 import { useEffect, useRef } from "react";
 import { CONTOUR_COUNT, createTerrain, deformTerrain, traceContours, type TerrainGrid } from "./topography/contour-field";
@@ -11,7 +12,6 @@ export function TopographicBackground() {
     const canvas = ref.current, section = canvas?.closest<HTMLElement>("[data-contour-surface], section");
     const context = canvas?.getContext("2d");
     if (!canvas || !section || !context) return;
-    const dark = matchMedia("(prefers-color-scheme: dark)");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const fine = matchMedia("(any-hover: hover) and (any-pointer: fine)");
     let width = 0, height = 0, dpr = 1, grid: TerrainGrid;
@@ -66,7 +66,7 @@ export function TopographicBackground() {
       context!.lineCap = "round";
       // Difference blending gives this same field dark ink on white and light
       // ink on black. Its world coordinates and clock survive the handoff.
-      const ink = section!.hasAttribute("data-contour-surface") || dark.matches ? "255, 255, 255" : "0, 0, 0";
+      const ink = section!.hasAttribute("data-contour-surface") || isDark() ? "255, 255, 255" : "0, 0, 0";
       paths.forEach((path, level) => {
         if (!path) return;
         context!.strokeStyle = `rgba(${ink}, ${level % 5 === 0 ? .105 : .075})`;
@@ -103,6 +103,7 @@ export function TopographicBackground() {
       if (active) wake();
       else { stop(); reset(); }
     });
+    const unsubscribeTheme = subscribeTheme(media);
     const unsubscribe = subscribeGraphics(() => { resize(); media(); });
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(section); resize();
@@ -110,15 +111,15 @@ export function TopographicBackground() {
     section.addEventListener("pointermove", move, { passive: true });
     section.addEventListener("pointerleave", leave, { passive: true });
     section.addEventListener("pointercancel", leave, { passive: true });
-    [dark, reduced, fine].forEach(query => query.addEventListener("change", media));
+    [reduced, fine].forEach(query => query.addEventListener("change", media));
     window.addEventListener("scroll", scroll, { passive: true });
     window.addEventListener("resize", resize);
     return () => {
-      stop(); unwatch(); unsubscribe(); resizeObserver.disconnect();
+      stop(); unwatch(); unsubscribe(); unsubscribeTheme(); resizeObserver.disconnect();
       section.removeEventListener("pointermove", move);
       section.removeEventListener("pointerleave", leave);
       section.removeEventListener("pointercancel", leave);
-      [dark, reduced, fine].forEach(query => query.removeEventListener("change", media));
+      [reduced, fine].forEach(query => query.removeEventListener("change", media));
       window.removeEventListener("scroll", scroll);
       window.removeEventListener("resize", resize);
     };

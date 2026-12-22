@@ -1,18 +1,20 @@
+import { HangingLamp } from "@/components/hanging-lamp";
 import { SSHKeyGate } from "./ssh-key-gate/ssh-key-gate";
 import { WorkspaceNav } from "@/components/workspace-nav";
 import { PortfolioHero } from "@/components/portfolio-hero";
 import { AboutSection } from "@/components/about-section";
 import { ScrollEntrances } from "@/components/scroll-entrances";
 import { ProjectDetails } from "@/components/project-details";
-import { ProjectsTitle, ProjectsTransition } from "@/components/projects-transition";
+import { ProjectsTransition } from "@/components/projects-transition";
 
 export default function Home() {
   return (
     <SSHKeyGate>
       <ScrollEntrances />
-      <header className="pointer-events-none fixed inset-x-0 top-4 z-20 px-3 sm:top-6 sm:px-6">
-        <div className="pointer-events-auto mx-auto max-w-2xl">
-          <WorkspaceNav />
+      <header className="portfolio-header pointer-events-none fixed inset-x-0 top-0 z-20 px-3 sm:px-6">
+        <div className="relative mx-auto max-w-2xl pt-4 sm:pt-6">
+          <HangingLamp />
+          <div className="pointer-events-auto"><WorkspaceNav /></div>
         </div>
       </header>
       <main className="w-full font-sans">
@@ -20,7 +22,6 @@ export default function Home() {
         <ProjectsTransition>
           <AboutSection />
           <div className="projects-scene">
-            <ProjectsTitle />
             <section
               id="projects"
               className="min-h-[70svh] scroll-mt-24 text-workspace-white"

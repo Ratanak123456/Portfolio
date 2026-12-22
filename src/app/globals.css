@@ -9,6 +9,7 @@
 }
 
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --hero-background: var(--background);
   --hero-ink: var(--foreground);
@@ -29,13 +30,12 @@
   --font-technical: var(--font-ibm-plex-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #000000;
-    --foreground: #ffffff;
-    --hero-ship: #f6b94f;
-    --hero-ship-underline: transparent;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #ffffff;
+  --hero-ship: #f6b94f;
+  --hero-ship-underline: transparent;
 }
 
 body {

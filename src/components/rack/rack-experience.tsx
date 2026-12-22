@@ -1,5 +1,6 @@
 "use client";
 
+import { isDark, subscribeTheme } from "../theme";
 import { observeScene, useGraphics } from "../graphics";
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
@@ -12,12 +13,13 @@ import { RACK_DEFAULT, RACK_FOV, RACK_DEFAULT_DISTANCE, RACK_MIN_DISTANCE, RACK_
 import { canInteract, initialRackState, rackReducer, SERVER_TRAVEL, type RackState, type RackAction } from "./rack-state";
 
 function subscribeMedia(notify: () => void) {
-  const queries = [matchMedia("(prefers-color-scheme: dark)"), matchMedia("(prefers-reduced-motion: reduce)"), matchMedia("(pointer: fine) and (min-width: 768px)")];
+  const unsubscribe = subscribeTheme(notify);
+  const queries = [matchMedia("(prefers-reduced-motion: reduce)"), matchMedia("(pointer: fine) and (min-width: 768px)")];
   queries.forEach(query => query.addEventListener("change", notify));
-  return () => queries.forEach(query => query.removeEventListener("change", notify));
+  return () => { unsubscribe(); queries.forEach(query => query.removeEventListener("change", notify)); };
 }
 function readMedia() {
-  return `${matchMedia("(prefers-color-scheme: dark)").matches},${matchMedia("(prefers-reduced-motion: reduce)").matches},${matchMedia("(pointer: fine) and (min-width: 768px)").matches}`;
+  return `${isDark()},${matchMedia("(prefers-reduced-motion: reduce)").matches},${matchMedia("(pointer: fine) and (min-width: 768px)").matches}`;
 }
 
 const viewButton = "min-h-11 min-w-9 border border-transparent bg-hero-background/90 px-1 py-2 text-[11px] font-technical font-normal outline-offset-2 hover:border-hero-amber focus-visible:outline-2 focus-visible:outline-hero-amber disabled:cursor-not-allowed disabled:opacity-40";

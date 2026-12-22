@@ -1,14 +1,14 @@
-.projects-transition { --hero-background: #FFFFFF; --hero-ink: #000000; position: relative; isolation: isolate; background: #FFFFFF; }
-.projects-transition > .about-section { isolation: auto; overflow: visible; padding-bottom: 0; background: transparent; }
+.projects-transition { position: relative; isolation: isolate; background: var(--background); }
+.projects-transition > .about-section { display: flow-root; isolation: auto; overflow: visible; padding-bottom: 0; background: transparent; }
 .projects-transition > [data-contour-load] > .about-topography { z-index: 0; mix-blend-mode: difference; }
 .projects-transition .about-grid { position: relative; z-index: 1; }
-.projects-title-scene { position: relative; z-index: 1; height: 100svh; width: 100%; overflow: hidden; background: transparent; pointer-events: none; }
+.projects-title-scene { position: relative; z-index: 1; height: 100svh; width: 100%; overflow: hidden; pointer-events: none; }
 /* The viewport stays fixed. Only its vector camera and outline tilt animate. */
-.projects-zoom-word { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; color: #000000; }
+.projects-zoom-word { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; color: var(--foreground); }
 /* The track alone supplies scroll distance. Its last viewport overlaps
    the start of the normal-flow card grid until the swarm clears. */
 .projects-transition[data-projects-pinned] .projects-track {
-  height: 400svh;
+  height: 590svh;
   margin-bottom: -100dvh;
   pointer-events: none;
 }
@@ -17,13 +17,12 @@
   position: sticky;
   top: 0;
   z-index: 3;
-  background: white;
 }
 @media (max-width: 767px) {
-  .projects-transition[data-projects-pinned] .projects-track { height: 290svh; }
+  .projects-transition[data-projects-pinned] .projects-track { height: 410svh; }
 }
 .projects-transition[data-projects-phase="takeover"] .projects-title-scene {
-  background: black;
+  background: var(--foreground);
 }
 .projects-transition[data-projects-pinned]:not([data-projects-phase="title"]) .projects-zoom-word { visibility: hidden; }
 .projects-transition[data-projects-phase="showcase"] .projects-title-scene { visibility: hidden; }
@@ -31,8 +30,8 @@
   z-index: 4;
 }
 .projects-scene { position: relative; }
-.projects-scene #projects { position: relative; min-height: 100svh; color: #000; }
-.projects-showcase-inner > p { color: #444; }
+.projects-scene #projects { position: relative; min-height: 100svh; color: var(--foreground); }
+.projects-showcase-inner > p { color: color-mix(in srgb, var(--foreground) 74%, var(--background)); }
 .projects-showcase-inner article { background: #000; color: var(--color-workspace-white); }
 .projects-swarm { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .projects-showcase-inner { position: relative; z-index: 2; padding-top: clamp(96px, 11vh, 140px); transform-origin: 50% 180px; }

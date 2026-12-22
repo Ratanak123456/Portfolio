@@ -1,0 +1,82 @@
+/* Keep the rack controls above the lamp when About is the anchor target. */
+#about { scroll-margin-top: 72px; }
+@media (max-width: 767px) {
+  #about { scroll-margin-top: 44px; }
+}
+
+.hanging-lamp {
+  --shade-edge: #d58e27;
+  --shade-highlight: #ffda88;
+  --shade: #f6b94f;
+  --lamp-line: #191919;
+  --lamp-inside: #ffe8b3;
+  --bulb: #fffbe8;
+  position: absolute;
+  pointer-events: auto;
+  z-index: 22;
+  top: 0;
+  right: calc(100% + 10px);
+  width: 64px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.hanging-lamp svg { display: block; width: 100%; overflow: visible; pointer-events: none; }
+.hanging-lamp:focus-visible { outline: 2px solid #f6b94f; outline-offset: 2px; }
+.hanging-lamp[data-pulling] { cursor: grabbing; }
+.hanging-lamp[data-clicked] .lamp-grip { stroke-width: 2.5; }
+.hanging-lamp svg > g:first-of-type, .hanging-lamp .lamp-chain, .hanging-lamp .lamp-grip {
+  filter: drop-shadow(0 0 1px var(--background));
+}
+.lamp-warmth { opacity: .78; }
+:root[data-theme="dark"] .hanging-lamp {
+  --shade-edge: #151619;
+  --shade-highlight: #44464a;
+  --shade: #25272a;
+  --lamp-line: #dad7cd;
+  --lamp-inside: #171717;
+  --bulb: #545351;
+}
+:root[data-theme="dark"] .lamp-warmth { opacity: 0; }
+@media (max-width: 850px), (max-height: 620px) {
+  .hanging-lamp { width: 48px; right: calc(100% + 6px); }
+}
+@media (max-width: 810px) {
+  .portfolio-header { padding-left: calc(60px + env(safe-area-inset-left)); }
+}
+@media (max-width: 365px) {
+  .portfolio-header { padding-left: calc(53px + env(safe-area-inset-left)); padding-right: 5px; }
+  .hanging-lamp { width: 44px; right: calc(100% + 5px); }
+}
+
+/* Keep the live chain separate from the page snapshot during a pull. */
+:root[data-lamp-reveal] .hanging-lamp { view-transition-name: lamp; }
+:root[data-lamp-reveal]::view-transition-old(lamp) { display: none; }
+:root[data-lamp-reveal]::view-transition-new(lamp),
+:root[data-lamp-reveal]::view-transition-group(lamp),
+:root[data-lamp-reveal]::view-transition-old(root),
+:root[data-lamp-reveal]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root[data-lamp-reveal]::view-transition-group(lamp) { z-index: 1; }
+:root[data-lamp-reveal="on"]::view-transition-new(root),
+:root[data-lamp-reveal="off"]::view-transition-old(root) {
+  z-index: 1;
+  animation: lamp-spread 550ms cubic-bezier(.45,0,.22,1) both;
+}
+:root[data-lamp-reveal="off"]::view-transition-old(root) { animation-direction: reverse; }
+@keyframes lamp-spread {
+  from { clip-path: circle(0px at var(--lamp-origin)); }
+  to { clip-path: circle(var(--lamp-radius) at var(--lamp-origin)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-lamp-fade] :is(body, .projects-transition, .about-section, #projects, .portfolio-header nav, .hero-showcase) {
+    transition: background-color 400ms ease, color 400ms ease;
+  }
+}

@@ -1,5 +1,5 @@
 .honeycomb-grid {
-  color-scheme: light dark;
+  color-scheme: inherit;
   --hex-width: 88px;
   --hex-height: 101.614px;
   --hex-tooltip-width: min(226px, 75vw);
@@ -230,18 +230,16 @@
 .honeycomb-tooltip span { margin-top: 3px; font-size: .625rem; }
 .honeycomb-tooltip p { margin-top: 6px; font-size: .6875rem; line-height: 1.5; }
 
-@media (prefers-color-scheme: dark) {
-  .honeycomb-grid {
-    --tile-ink: var(--color-workspace-white);
-    --tile-surface: var(--color-workspace-slate);
-    --tile-rim: #48535e;
-    --tile-logo-idle: grayscale(1) invert(1) contrast(.5) brightness(1.48);
-    --tile-logo-active: drop-shadow(0 0 1px rgb(255 255 255 / .44));
-  }
+:root[data-theme="dark"] .honeycomb-grid {
+  --tile-ink: var(--color-workspace-white);
+  --tile-surface: var(--color-workspace-slate);
+  --tile-rim: #48535e;
+  --tile-logo-idle: grayscale(1) invert(1) contrast(.5) brightness(1.48);
+  --tile-logo-active: drop-shadow(0 0 1px rgb(255 255 255 / .44));
+}
 
-  .honeycomb-logo[data-invert-in-dark] {
-    --tile-logo-active: invert(1);
-  }
+:root[data-theme="dark"] .honeycomb-logo[data-invert-in-dark] {
+  --tile-logo-active: invert(1);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,3 +1,4 @@
+import { themeBootstrap } from "@/components/theme";
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Geist, Geist_Mono, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
@@ -35,8 +36,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${bricolageGrotesque.variable} ${ibmPlexMono.variable} h-full antialiased`}
     >
+      <head><script dangerouslySetInnerHTML={{ __html: themeBootstrap }} /></head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
